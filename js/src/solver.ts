@@ -11,7 +11,7 @@ import {
   ViewportSize,
 } from './playwright-types';
 import { watchPage, CaptchaWatcher, WatchOptions } from './watcher';
-import { Humanizer, gauss, hold, resolveHumanizer } from './humanize.js';
+import { Humanizer, gauss, hold, resolveHumanizer, visitOrder } from './humanize.js';
 import { execFile, spawn, spawnSync, ChildProcessWithoutNullStreams } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
@@ -1200,7 +1200,8 @@ export class CaptchaKrakenSolver {
             continue;
           }
           if (bboxes.length) {
-            for (const bbox of bboxes) {
+            // A click timed to an animation frame keeps the model's order: that order is the order of the frames.
+            for (const bbox of c.await_keyframe ? bboxes : this.pressOrder(bboxes, requireBox(), puzzleSource)) {
               const one = { ...c, target_bounding_box: bbox } as ClickAction;
               if (c.await_keyframe) await this.clickWhenFrameMatches(page, captchaElement, one, requireBox(), c.await_keyframe);
               else await this.executeClick(page, captchaElement, one, requireBox());
@@ -1956,7 +1957,7 @@ export class CaptchaKrakenSolver {
         continue;
       }
       const clickedThisRound: number[] = [];
-      for (const bbox of bboxes) {
+      for (const bbox of this.pressOrder(bboxes, elementBox, Vendor.RECAPTCHA)) {
         const cell = this.bboxToCell(bbox, session.gridBoxes, session.screenshotW, session.screenshotH);
         if (cell != null && clickedThisRound.includes(cell)) {
           // Two points in one tile: a second press deselects what the first selected.
@@ -2853,6 +2854,17 @@ export class CaptchaKrakenSolver {
 
   private async performSmoothMove(page: Page, x: number, y: number) {
     await this.gesture(() => this.human.move(page, [x, y]));
+  }
+
+  /**
+   * The order to press a click's targets in: nearest the pointer first, unless this vendor's click puzzles can ask for
+   * an order, which the model's own order then is. A vendor with no table entry keeps the model's order too.
+   */
+  private pressOrder<B extends readonly number[]>(bboxes: readonly B[], elementBox: Box, vendor: Vendor): B[] {
+    const entry = this.sel.selectors[vendor];
+    if (!entry || entry.orderedClicks) return [...bboxes];
+    const centres = bboxes.map((b): [number, number] => [elementBox.x + (b[0] + b[2]) / 2 * elementBox.width, elementBox.y + (b[1] + b[3]) / 2 * elementBox.height]);
+    return visitOrder(centres, this.human.at).map((i) => bboxes[i]);
   }
 
   /** Element-relative click point: a random spot inside the box, inset 10% off its border. */

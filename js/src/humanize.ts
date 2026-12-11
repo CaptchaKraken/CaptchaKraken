@@ -41,6 +41,29 @@ export const MAX_EVENT_STEP_PX = 16;
 export const MAX_DEVIATION = 0.15;
 export const MIN_DEVIATION_PX = 3;
 
+// How often the next press is the nearest target left; otherwise the second nearest, so the path is not a perfect
+// greedy walk either.
+export const NEAREST_FIRST_P = 0.8;
+
+/**
+ * The order to press `points` in, as indexes: from `start`, usually the nearest one left. The model lists targets in
+ * reading order, and the same top-left-first sweep on every board is a pattern a vendor can learn.
+ * Only for targets whose order is not the answer.
+ */
+export function visitOrder(points: readonly Point[], start: Point, random: () => number = Math.random): number[] {
+  const left = points.map((_, i) => i);
+  const order: number[] = [];
+  let at = start;
+  while (left.length) {
+    const from = at;
+    left.sort((a, b) => Math.hypot(points[a][0] - from[0], points[a][1] - from[1]) - Math.hypot(points[b][0] - from[0], points[b][1] - from[1]));
+    const [i] = left.splice(left.length > 1 && random() >= NEAREST_FIRST_P ? 1 : 0, 1);
+    order.push(i);
+    at = points[i];
+  }
+  return order;
+}
+
 function nearestOnSegment(p: Point, a: Point, b: Point): Point {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const length2 = dx * dx + dy * dy;

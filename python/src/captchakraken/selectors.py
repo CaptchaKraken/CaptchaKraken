@@ -81,6 +81,9 @@ class VendorSelectors:
     # asks such a board at once instead of first filming it for the animation floor (4s a board), and a still
     # answer that fails still earns the recording on the next round. Unset, a vendor is filmed before it is asked.
     stills_only: bool = False
+    # Some of this vendor's click puzzles ask for an order ("click these in turn"), and the model lists those targets
+    # in that order. Unset, a click's targets are a selection, pressed nearest the pointer first.
+    ordered_clicks: bool = False
 
 
 #: The default config: the repository's own `captchakraken.config.json` when this package runs from a checkout, so an
@@ -133,7 +136,7 @@ def _entry(where: str, raw: Any, hosts_required: bool = True) -> VendorSelectors
             if value is not None and not isinstance(value, str):
                 raise SelectorConfigError(f"{at}: must be one selector string")
             kw[key] = value
-        elif key in ("hold_completes", "stills_only"):
+        elif key in ("hold_completes", "stills_only", "ordered_clicks"):
             if not isinstance(value, bool):
                 raise SelectorConfigError(f"{at}: must be true or false")
             kw[key] = value

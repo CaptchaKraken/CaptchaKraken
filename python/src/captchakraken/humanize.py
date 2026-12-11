@@ -64,6 +64,27 @@ MAX_DEVIATION = 0.15
 MIN_DEVIATION_PX = 3.0
 
 
+# How often the next press is the nearest target left; otherwise the second nearest, so the path is not a perfect
+# greedy walk either.
+NEAREST_FIRST_P = 0.8
+
+
+def visit_order(points: Sequence[Point], start: Point, rng: Optional[Callable[[], float]] = None) -> List[int]:
+    """The order to press `points` in, as indexes: from `start`, usually the nearest one left. The model lists
+    targets in reading order, and the same top-left-first sweep on every board is a pattern a vendor can learn.
+    Only for targets whose order is not the answer."""
+    rng = rng or random.random
+    left = list(range(len(points)))
+    order: List[int] = []
+    at = start
+    while left:
+        left.sort(key=lambda i: math.hypot(points[i][0] - at[0], points[i][1] - at[1]))
+        i = left.pop(1 if len(left) > 1 and rng() >= NEAREST_FIRST_P else 0)
+        order.append(i)
+        at = points[i]
+    return order
+
+
 def _nearest_on_segment(p: Point, a: Point, b: Point) -> Point:
     dx, dy = b[0] - a[0], b[1] - a[1]
     length2 = dx * dx + dy * dy

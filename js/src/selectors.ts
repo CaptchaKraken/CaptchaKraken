@@ -84,6 +84,11 @@ export interface VendorSelectors {
    * fails still earns the recording on the next round. Unset, a vendor is filmed before it is asked.
    */
   readonly stillsOnly?: boolean;
+  /**
+   * Some of this vendor's click puzzles ask for an order ("click these in turn"), and the model lists those targets in
+   * that order. Unset, a click's targets are a selection, pressed nearest the pointer first.
+   */
+  readonly orderedClicks?: boolean;
 }
 
 /** A selector config file's shape: the repository's `captchakraken.config.json`, or any part of it. */
@@ -113,10 +118,10 @@ export interface SelectorConfig {
 
 const GENERIC = ['submit_text', 'text_input', 'slider_handle', 'piece', 'feedback'] as const;
 type GenericKey = (typeof GENERIC)[number];
-// The file is spelled as the Python port's fields; these three are camelCase here.
-const CAMEL: Record<string, string> = { text_input: 'textInput', slider_handle: 'sliderHandle', hold_completes: 'holdCompletes', stills_only: 'stillsOnly' };
+// The file is spelled as the Python port's fields; these are camelCase here.
+const CAMEL: Record<string, string> = { text_input: 'textInput', slider_handle: 'sliderHandle', hold_completes: 'holdCompletes', stills_only: 'stillsOnly', ordered_clicks: 'orderedClicks' };
 const FIELDS = ['hosts', 'challenge', 'checkbox', 'enclave', 'widget', 'response', 'checked', 'box', 'accepted', 'fresh',
-  'images', 'tiles', 'submit', 'banners', 'blocked', 'passive', 'text_input', 'slider_handle', 'bar', 'board', 'piece', 'band', 'refresh', 'hold_completes', 'stills_only'];
+  'images', 'tiles', 'submit', 'banners', 'blocked', 'passive', 'text_input', 'slider_handle', 'bar', 'board', 'piece', 'band', 'refresh', 'hold_completes', 'stills_only', 'ordered_clicks'];
 const ONE = new Set(['response', 'checked', 'accepted', 'fresh']);
 const BANNERS = new Set<string>(Object.values(RecaptchaBanner));
 const VENDOR_VALUES = new Set<string>(Object.values(Vendor));
@@ -141,7 +146,7 @@ function entry(where: string, raw: unknown, hostsRequired = true): VendorSelecto
     if (ONE.has(key)) {
       if (value !== null && typeof value !== 'string') throw new SelectorConfigError(`${at}: must be one selector string`);
       if (value !== null) out[name] = value;
-    } else if (key === 'hold_completes' || key === 'stills_only') {
+    } else if (key === 'hold_completes' || key === 'stills_only' || key === 'ordered_clicks') {
       if (typeof value !== 'boolean') throw new SelectorConfigError(`${at}: must be true or false`);
       if (value) out[name] = value;
     } else if (key === 'banners') {
