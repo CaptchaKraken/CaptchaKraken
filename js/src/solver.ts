@@ -141,6 +141,9 @@ const SLIDER_TRACK_MAX_GROWTH = 2;
  * read the image as a click puzzle or doubled a glyph. The answer's points are taken in this union's frame, so
  * `boundingBox` is the union everywhere the round reads it; everything else is the element's own.
  */
+/** Read off a `withAnswerBox` union: the element it widens. */
+export const UNION_OF = Symbol('the element a union widens');
+
 export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth = ANSWER_BOX_MAX_GROWTH): ElementHandle {
   const union = async () => {
     const a = await el.boundingBox();
@@ -154,6 +157,7 @@ export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth =
   return new Proxy(el, {
     get(target, key) {
       if (key === 'boundingBox') return union;
+      if (key === UNION_OF) return el;
       const v = Reflect.get(target, key, target);
       return typeof v === 'function' ? v.bind(target) : v;
     },
@@ -522,7 +526,7 @@ export class CaptchaKrakenSolver {
     if (!rect) {
       // Bigger than the viewport, or a zoomed-out mobile layout: no viewport capture holds it in its own
       // coordinates, so the element photographs itself.
-      await el.screenshot({ path: p, timeout, animations, style, ...css });
+      if (!(await this.shotUnion(el, p, timeout, animations, style, css))) await el.screenshot({ path: p, timeout, animations, style, ...css });
       return;
     }
     if (this.gecko?.page !== page) this.gecko = { page, clips: await drawsClipsOffscreen(page) };
@@ -531,6 +535,28 @@ export class CaptchaKrakenSolver {
       return;
     }
     fs.writeFileSync(p, cropPng(await page.screenshot({ timeout, animations, style, ...css }), rect, view.width));
+  }
+
+  /**
+   * A union that must photograph itself, clipped out of a full-page capture in document coordinates (what an element's
+   * own screenshot does for itself); false for anything else. The element alone photographed only itself, so on a
+   * phone Yidun's 请依次点击 bar was cut off its panel and the pointer, shown no order, gave the same wrong clicks
+   * every round (Tier 3 mobile 0/4, mouse 4/4 on the same boards).
+   */
+  private async shotUnion(el: ElementHandle, p: string, timeout: number, animations: 'disabled' | 'allow', style: string | undefined,
+    css: { scale?: 'css' }): Promise<boolean> {
+    const own = (el as any)[UNION_OF] as ElementHandle | undefined;
+    const page = this.page as Page;
+    if (!own || !page.evaluate) return false;
+    const a = await own.boundingBox();
+    let box = await el.boundingBox();
+    if (!a || !box || (box.x === a.x && box.y === a.y && box.width === a.width && box.height === a.height)) return false;
+    await own.scrollIntoViewIfNeeded({ timeout });
+    box = (await el.boundingBox()) ?? box;
+    const [sx, sy] = await page.evaluate<number[]>('[window.scrollX, window.scrollY]');
+    const clip = { x: box.x + sx, y: box.y + sy, width: box.width, height: box.height };
+    fs.writeFileSync(p, await page.screenshot({ timeout, animations, style, ...css, fullPage: true, clip }));
+    return true;
   }
 
   private async rectOf(el: ElementHandle): Promise<CaptureRect> {

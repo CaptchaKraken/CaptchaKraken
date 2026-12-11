@@ -265,6 +265,24 @@ class _WithAnswerBox:
             return a
         return {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
 
+    def screenshot(self, **kw: Any) -> bytes:
+        """The union, when the element must photograph itself: a phone's zoomed-out layout, or a board too big for the viewport.
+
+        Delegated, the element photographed only itself, so on a phone Yidun's 请依次点击 bar was cut off its
+        panel and the pointer, shown no order, gave the same wrong clicks every round (Tier 3 mobile 0/4, mouse 4/4).
+        The union is clipped out of a full-page capture, in document coordinates, which is what the element's own
+        screenshot does for itself.
+        """
+        own, union = self._element.bounding_box(), self.bounding_box()
+        if not own or not union or union == own:
+            return self._element.screenshot(**kw)
+        self._element.scroll_into_view_if_needed(timeout=kw.get("timeout"))
+        union = self.bounding_box() or union
+        page = self._element.owner_frame().page
+        sx, sy = page.evaluate("() => [window.scrollX, window.scrollY]")
+        clip = {"x": union["x"] + sx, "y": union["y"] + sy, "width": union["width"], "height": union["height"]}
+        return page.screenshot(full_page=True, clip=clip, **kw)
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._element, name)
 

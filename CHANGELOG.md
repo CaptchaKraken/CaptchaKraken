@@ -16,6 +16,16 @@ semantic versioning; v2 is a major, **breaking** release.
   the model's order; so does a click timed to an animation frame. A selector
   config of your own can set `ordered_clicks: true` for the same reason.
 
+### Fixed
+
+- **On a phone, Yidun's click boards are shown with their prompt bar.** A
+  phone zooms a page out, and there the board photographs itself rather than
+  being cropped from the screen. For Yidun, the board is its picture plus the
+  bar under it that names the characters to click and their order, and the
+  photograph took the picture alone. Shown no order, the model repeated one
+  wrong answer until the solve gave up. Both ports now photograph the picture
+  and the bar together; a text captcha's answer box is kept the same way.
+
 ## [5.3.0] - 2026-11-27
 
 ### Added
