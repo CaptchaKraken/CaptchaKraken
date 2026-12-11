@@ -22,7 +22,7 @@ from typing import AbstractSet, Any, Callable, Dict, List, Mapping, NamedTuple, 
 
 from . import config, planner
 from .action_types import CaptchaAction
-from .humanize import Humanizer, hold, resolve as resolve_humanizer
+from .humanize import Humanizer, hold, resolve as resolve_humanizer, visit_order
 from .kinds import (ActionKind, FrameRole, HumanizationMode, KeyframeMode, PauseKind, Phase, PromptFamily,
                     RecaptchaBanner, RetryMode, SettleVerdict, Speed, Vendor, Verdict)
 from .selectors import DEFAULT_CONFIG_PATH, DEFAULT_TABLE, SelectorTable, VendorSelectors, WidgetProbe
@@ -1079,6 +1079,17 @@ class PageSolver:
             return None
         x1, y1, x2, y2 = (float(v) for v in bbox)
         return (x1 + x2) / 2 * element_box["width"], (y1 + y2) / 2 * element_box["height"]
+
+    def _press_order(self, bboxes: Sequence[Sequence[float]], element_box: Dict[str, float],
+                     vendor: Vendor) -> List[Sequence[float]]:
+        """The order to press a click's targets in: nearest the pointer first, unless this vendor's click puzzles can
+        ask for an order, which the model's own order then is. A vendor with no table entry keeps the model's order too."""
+        entry = self._sel.selectors.get(vendor)
+        if entry is None or entry.ordered_clicks:
+            return list(bboxes)
+        centres = [(element_box["x"] + (b[0] + b[2]) / 2 * element_box["width"],
+                    element_box["y"] + (b[1] + b[3]) / 2 * element_box["height"]) for b in bboxes]
+        return [bboxes[i] for i in visit_order(centres, self._human.at)]
 
     def _execute_click(self, page: Any, action: Dict[str, Any], element_box: Dict[str, float],
                        element: Any = None, await_keyframe: Optional[str] = None) -> None:
@@ -2601,7 +2612,7 @@ class PageSolver:
                 _delay(500)
                 continue
             clicked_this_round: List[int] = []
-            for bbox in bboxes:
+            for bbox in self._press_order(bboxes, element_box, Vendor.RECAPTCHA):
                 cell = self._bbox_to_cell(bbox, session.grid_boxes, session.screenshot_w, session.screenshot_h)
                 if cell is not None and cell in clicked_this_round:
                     # Two points in one tile: a second press deselects what the first selected.
@@ -2785,7 +2796,8 @@ class PageSolver:
                     if not bboxes and not action.get("target_coordinates"):
                         _log("click action has no bboxes or coordinates; skipping")
                         continue
-                    for bbox in bboxes or [None]:
+                    # A click timed to an animation frame keeps the model's order: that order is the order of the frames.
+                    for bbox in (bboxes if await_kf else self._press_order(bboxes, element_box, puzzle_source)) or [None]:
                         one = {"target_bounding_box": bbox} if bbox else action
                         self._execute_click(page, one, element_box, element, await_kf)
                         if bbox:

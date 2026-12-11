@@ -243,6 +243,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/no-progress.test.ts` | A solve that repeats itself stops instead of running the clock out. |
 | `js/src/repeated-answer.test.ts` | A board that cycles was being solved as a still, forever. |
 | `js/src/a-board-that-submits-itself-keeps-its-count.test.ts` | A click board with no Verify submits at a count, so a fallback plan of another count is dropped. |
+| `js/src/a-selection-is-clicked-nearest-first.test.ts` | A selection's clicks are pressed nearest the pointer first; a vendor whose puzzles can ask for an order keeps the model's order. |
 | `js/src/a-slide-on-a-verify-board-submits.test.ts` | A slide submits itself, unless the board has already taken a Verify: then that button is the widget's, and it is pressed. |
 | `js/src/a-typed-captcha-is-shown-with-its-box.test.ts` | A typed captcha is photographed with its text box, as every training board shows it. |
 | `js/src/second-look-believes-the-recording.test.ts` | The second look at a board that failed once is a question, and the clip it records answers it: a board that never moved goes back to the still expert. |
@@ -387,6 +388,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_pointer_answer_always_carries_points.py` | Every pointer answer is its points: the click, drag, slide, type, hold and moment shapes the heads decode to. |
 | `python/tests/test_a_pointer_model_is_sent_the_bare_board.py` | A generation-4 model is sent the bare board at `/pointer`, with no prompt and no numbered overlay; its answer is performed like generation 3's. |
 | `python/tests/test_a_grid_is_read_from_the_vendors_tiles.py` | A reCAPTCHA grid's cells come from the challenge frame's tiles, scaled onto the screenshot; fewer than four, or no frame, is no grid. |
+| `python/tests/test_a_selection_is_clicked_nearest_first.py` | A selection's clicks are pressed nearest the pointer first; a vendor whose puzzles can ask for an order keeps the model's order. |
 | `python/tests/test_a_slide_presses_the_handle_the_page_names.py` | The Python twin: the press goes to the page's named handle only when the answered handle is on its target and the source is on that handle; the board's frame is the scope only when it lies inside the widget's frame. |
 | `python/tests/test_a_slider_is_shown_with_its_handle.py` | The Python twin: the shot widens to a vendor handle's track found beside the widget, skips a handle inside it (Yidun's piece), stays one size while the handle moves, caps the growth, and survives a scope that cannot be searched. |
 | `python/tests/test_an_element_is_outlined_by_its_mask.py` | The overlay traces each element's mask, keeps its tags readable and off one another, and its look is frozen by a hash. |

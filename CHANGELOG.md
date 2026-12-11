@@ -3,6 +3,19 @@
 All notable changes to CaptchaKraken are documented here. This project follows
 semantic versioning; v2 is a major, **breaking** release.
 
+## [Unreleased]
+
+### Changed
+
+- **A selection's clicks are pressed nearest-first.** The model lists the
+  targets to click in reading order, and pressing them in that order swept
+  every board top-left first. Both ports now press the target nearest the
+  pointer next, and one time in five the second nearest, so no two boards are
+  walked alike. A vendor whose click puzzles can ask for an order ("click these
+  in turn") is marked `ordered_clicks` in `captchakraken.config.json` and keeps
+  the model's order; so does a click timed to an animation frame. A selector
+  config of your own can set `ordered_clicks: true` for the same reason.
+
 ## [5.3.0] - 2026-11-27
 
 ### Added
