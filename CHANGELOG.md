@@ -5,28 +5,7 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
-### Changed
-
-- **A selection's clicks are pressed nearest-first.** The model lists the
-  targets to click in reading order, and pressing them in that order swept
-  every board top-left first. Both ports now press the target nearest the
-  pointer next, and one time in five the second nearest, so no two boards are
-  walked alike. A vendor whose click puzzles can ask for an order ("click these
-  in turn") is marked `ordered_clicks` in `captchakraken.config.json` and keeps
-  the model's order; so does a click timed to an animation frame. A selector
-  config of your own can set `ordered_clicks: true` for the same reason.
-
-### Fixed
-
-- **On a phone, Yidun's click boards are shown with their prompt bar.** A
-  phone zooms a page out, and there the board photographs itself rather than
-  being cropped from the screen. For Yidun, the board is its picture plus the
-  bar under it that names the characters to click and their order, and the
-  photograph took the picture alone. Shown no order, the model repeated one
-  wrong answer until the solve gave up. Both ports now photograph the picture
-  and the bar together; a text captcha's answer box is kept the same way.
-
-## [5.3.0] - 2026-11-27
+## [5.3.0] - 2026-12-11
 
 ### Added
 
@@ -53,7 +32,26 @@ semantic versioning; v2 is a major, **breaking** release.
   `python -m captchakraken.pointer.server --engine llamacpp` runs it on a
   server you manage.
 
+### Changed
+
+- **A selection's clicks are pressed nearest-first.** The model lists the
+  targets to click in reading order, and pressing them in that order swept
+  every board top-left first. Both ports now press the target nearest the
+  pointer next, and one time in five the second nearest, so no two boards are
+  walked alike. A vendor whose click puzzles can ask for an order ("click these
+  in turn") is marked `ordered_clicks` in `captchakraken.config.json` and keeps
+  the model's order; so does a click timed to an animation frame. A selector
+  config of your own can set `ordered_clicks: true` for the same reason.
+
 ### Fixed
+
+- **On a phone, Yidun's click boards are shown with their prompt bar.** A
+  phone zooms a page out, and there the board photographs itself rather than
+  being cropped from the screen. For Yidun, the board is its picture plus the
+  bar under it that names the characters to click and their order, and the
+  photograph took the picture alone. Shown no order, the model repeated one
+  wrong answer until the solve gave up. Both ports now photograph the picture
+  and the bar together; a text captcha's answer box is kept the same way.
 
 - An async page handed to `PageSolver` raises a `TypeError` naming
   `AsyncPageSolver`. It used to run a whole attempt against unawaited
