@@ -169,6 +169,7 @@ answers with a frame number the driver then waits for on screen.
 | `js/package.json` | The npm manifest: what is published, the build and test scripts, and the `postinstall` that bootstraps the Python engine. |
 | `js/package-lock.json` | The exact dependency tree, so `npm ci` in CI resolves what a developer resolved. |
 | `js/.c8rc.json` | The coverage run for this port: which files count, where the lcov report lands, and the line and branch floors `npm run coverage` enforces — the same numbers CI enforces, so a local run and a PR agree. |
+| `js/test-seed.cjs` | Seeds `Math.random` per test file from its name (`npm test --require`s it), so every run of a test draws the same numbers. |
 | `js/tsconfig.json` | The build: `src/` → `dist/`, declarations on. Excludes `*.test.ts` so tests never reach `dist/` and `node:test` never enters the published type surface. |
 | `js/tsconfig.test.json` | The inverse: compiles every test **and everything it imports** to `.test-build/` for `node --test`, so adding a test cannot silently leave it unrun. |
 | `js/scripts/copy-python.mjs` | Build step that copies repo-root `python/` into `js/python/`, because npm can only pack files inside the package root and the engine has exactly one source of truth. Skips tests, venvs and caches. |
@@ -385,6 +386,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 
 | File | Purpose |
 |---|---|
+| `python/tests/conftest.py` | Seeds `random` per test from its id, so every run of a test draws the same numbers and a failure reproduces. |
 | `python/tests/test_a_board_that_submits_itself_keeps_its_count.py` | The Python twin: once a click board submits itself at a count, every fallback plan queued for it, a re-ask's included, is held to that count; a fresh board or a new solve forgets it. |
 | `python/tests/test_a_pointer_answer_always_carries_points.py` | Every pointer answer is its points: the click, drag, slide, type, hold and moment shapes the heads decode to. |
 | `python/tests/test_a_pointer_model_is_sent_the_bare_board.py` | A generation-4 model is sent the bare board at `/pointer`, with no prompt and no numbered overlay; its answer is performed like generation 3's. |
