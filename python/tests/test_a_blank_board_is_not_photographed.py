@@ -95,7 +95,8 @@ def test_a_painted_board_is_photographed_at_once(monkeypatch):
     assert el.grabs == 1
 
 
-def test_a_blank_board_is_polled_until_it_paints():
+def test_a_blank_board_is_polled_until_it_paints(monkeypatch):
+    install(monkeypatch, page_solver)
     s, el = _solver(), _Element(blank_for=3)
     s._wait_for_board_painted(el)
     assert el.grabs == 4, "should have kept looking until there was a puzzle"
@@ -108,7 +109,8 @@ def test_a_board_that_never_paints_falls_through(monkeypatch):
     assert 80 <= waited < 2_000, f"must be bounded by board_paint_timeout_ms, waited {waited}ms"
 
 
-def test_a_screenshot_that_throws_is_a_skipped_poll():
+def test_a_screenshot_that_throws_is_a_skipped_poll(monkeypatch):
+    install(monkeypatch, page_solver)
     s, el = _solver(), _Element(blank_for=0, throw_first=True)
     s._wait_for_board_painted(el)
     assert el.grabs == 2, "one flaky grab must not wave a blank board through"
