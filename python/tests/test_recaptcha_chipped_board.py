@@ -175,4 +175,5 @@ def test_two_points_in_one_tile_press_it_once():
         [{"action": "click", "target_bounding_boxes": [CELL_5, other_5]}, DONE],
     )
     _solve(solver)
-    assert log["clicked"] == [CELL_5]
+    # Either point may come first: a selection is pressed nearest-first, one time in five second-nearest.
+    assert len(log["clicked"]) == 1 and log["clicked"][0] in (CELL_5, other_5)
