@@ -5,6 +5,8 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-11
+
 ### Added
 
 - **Async Python: `AsyncPageSolver`.** `await AsyncPageSolver().solve(page)`
@@ -14,8 +16,42 @@ semantic versioning; v2 is a major, **breaking** release.
   driver as `PageSolver`, run on a worker thread, so the caller's event loop
   keeps running for the whole solve. Cancelling the task stops the solve.
   ([#122](https://github.com/CaptchaKraken/CaptchaKraken/issues/122))
+- **Self-hosting on older NVIDIA GPUs.** `captchakraken fetch` reads each
+  card's compute capability. A card older than 7.5 (GTX 10 series, Tesla P40,
+  V100), which the vLLM build has no kernels for, runs the model's GGUF build
+  on llama.cpp through Vulkan: a prebuilt `pointer_states` binary
+  (`native/pointer_states`), the new `captchakraken[serve-llamacpp]` extra on
+  CPU torch, and the weights, with nothing to compile. Midnight V2 4B Q4 and
+  Twilight V2 2B run on an 8 GB card; Abyss has no GGUF build yet and is not
+  offered there. `fetch` checks that Vulkan sees the chosen card before it
+  downloads anything, and the server runs on that card by its PCI address.
+- **Choose the engine.** On a card both engines run, `captchakraken fetch`
+  asks whether to serve with vLLM (the default, several solves at once) or
+  llama.cpp (a 1 GB install through Vulkan, one solve at a time), and
+  `--engine vllm|llamacpp` chooses without asking. The last choice is kept.
+  `python -m captchakraken.pointer.server --engine llamacpp` runs it on a
+  server you manage.
+
+### Changed
+
+- **A selection's clicks are pressed nearest-first.** The model lists the
+  targets to click in reading order, and pressing them in that order swept
+  every board top-left first. Both ports now press the target nearest the
+  pointer next, and one time in five the second nearest, so no two boards are
+  walked alike. A vendor whose click puzzles can ask for an order ("click these
+  in turn") is marked `ordered_clicks` in `captchakraken.config.json` and keeps
+  the model's order; so does a click timed to an animation frame. A selector
+  config of your own can set `ordered_clicks: true` for the same reason.
 
 ### Fixed
+
+- **On a phone, Yidun's click boards are shown with their prompt bar.** A
+  phone zooms a page out, and there the board photographs itself rather than
+  being cropped from the screen. For Yidun, the board is its picture plus the
+  bar under it that names the characters to click and their order, and the
+  photograph took the picture alone. Shown no order, the model repeated one
+  wrong answer until the solve gave up. Both ports now photograph the picture
+  and the bar together; a text captcha's answer box is kept the same way.
 
 - An async page handed to `PageSolver` raises a `TypeError` naming
   `AsyncPageSolver`. It used to run a whole attempt against unawaited

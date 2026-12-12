@@ -1,6 +1,6 @@
 {
   "name": "captchakraken",
-  "version": "5.2.1",
+  "version": "5.3.0",
   "description": "Captcha solver for Playwright and Puppeteer. Finds the captcha, reads it with the v2 pointer model, and clicks, drags, slides or types through to a token \u2014 reCAPTCHA, GeeTest, NetEase Yidun, Tencent, Lemin, Prosopo, Turnstile and distorted text. Hosted API or self-hosted.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -22,8 +22,8 @@
     "build": "tsc",
     "demo": "tsx examples/demoSites.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsc -p tsconfig.test.json && node --test .test-build/*.test.js",
-    "coverage": "tsc -p tsconfig.test.json && c8 node --test .test-build/*.test.js",
+    "test": "tsc -p tsconfig.test.json && node --require ./test-seed.cjs --test .test-build/*.test.js",
+    "coverage": "tsc -p tsconfig.test.json && c8 node --require ./test-seed.cjs --test .test-build/*.test.js",
     "prepublishOnly": "npm run build",
     "postinstall": "node scripts/setup-python.js"
   },

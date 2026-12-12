@@ -11,7 +11,7 @@ import {
   ViewportSize,
 } from './playwright-types';
 import { watchPage, CaptchaWatcher, WatchOptions } from './watcher';
-import { Humanizer, gauss, hold, resolveHumanizer } from './humanize.js';
+import { Humanizer, gauss, hold, resolveHumanizer, visitOrder } from './humanize.js';
 import { execFile, spawn, spawnSync, ChildProcessWithoutNullStreams } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
@@ -141,6 +141,9 @@ const SLIDER_TRACK_MAX_GROWTH = 2;
  * read the image as a click puzzle or doubled a glyph. The answer's points are taken in this union's frame, so
  * `boundingBox` is the union everywhere the round reads it; everything else is the element's own.
  */
+/** Read off a `withAnswerBox` union: the element it widens. */
+export const UNION_OF = Symbol('the element a union widens');
+
 export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth = ANSWER_BOX_MAX_GROWTH): ElementHandle {
   const union = async () => {
     const a = await el.boundingBox();
@@ -154,6 +157,7 @@ export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth =
   return new Proxy(el, {
     get(target, key) {
       if (key === 'boundingBox') return union;
+      if (key === UNION_OF) return el;
       const v = Reflect.get(target, key, target);
       return typeof v === 'function' ? v.bind(target) : v;
     },
@@ -522,7 +526,7 @@ export class CaptchaKrakenSolver {
     if (!rect) {
       // Bigger than the viewport, or a zoomed-out mobile layout: no viewport capture holds it in its own
       // coordinates, so the element photographs itself.
-      await el.screenshot({ path: p, timeout, animations, style, ...css });
+      if (!(await this.shotUnion(el, p, timeout, animations, style, css))) await el.screenshot({ path: p, timeout, animations, style, ...css });
       return;
     }
     if (this.gecko?.page !== page) this.gecko = { page, clips: await drawsClipsOffscreen(page) };
@@ -531,6 +535,28 @@ export class CaptchaKrakenSolver {
       return;
     }
     fs.writeFileSync(p, cropPng(await page.screenshot({ timeout, animations, style, ...css }), rect, view.width));
+  }
+
+  /**
+   * A union that must photograph itself, clipped out of a full-page capture in document coordinates (what an element's
+   * own screenshot does for itself); false for anything else. The element alone photographed only itself, so on a
+   * phone Yidun's 请依次点击 bar was cut off its panel and the pointer, shown no order, gave the same wrong clicks
+   * every round (Tier 3 mobile 0/4, mouse 4/4 on the same boards).
+   */
+  private async shotUnion(el: ElementHandle, p: string, timeout: number, animations: 'disabled' | 'allow', style: string | undefined,
+    css: { scale?: 'css' }): Promise<boolean> {
+    const own = (el as any)[UNION_OF] as ElementHandle | undefined;
+    const page = this.page as Page;
+    if (!own || !page.evaluate) return false;
+    const a = await own.boundingBox();
+    let box = await el.boundingBox();
+    if (!a || !box || (box.x === a.x && box.y === a.y && box.width === a.width && box.height === a.height)) return false;
+    await own.scrollIntoViewIfNeeded({ timeout });
+    box = (await el.boundingBox()) ?? box;
+    const [sx, sy] = await page.evaluate<number[]>('[window.scrollX, window.scrollY]');
+    const clip = { x: box.x + sx, y: box.y + sy, width: box.width, height: box.height };
+    fs.writeFileSync(p, await page.screenshot({ timeout, animations, style, ...css, fullPage: true, clip }));
+    return true;
   }
 
   private async rectOf(el: ElementHandle): Promise<CaptureRect> {
@@ -1200,7 +1226,8 @@ export class CaptchaKrakenSolver {
             continue;
           }
           if (bboxes.length) {
-            for (const bbox of bboxes) {
+            // A click timed to an animation frame keeps the model's order: that order is the order of the frames.
+            for (const bbox of c.await_keyframe ? bboxes : this.pressOrder(bboxes, requireBox(), puzzleSource)) {
               const one = { ...c, target_bounding_box: bbox } as ClickAction;
               if (c.await_keyframe) await this.clickWhenFrameMatches(page, captchaElement, one, requireBox(), c.await_keyframe);
               else await this.executeClick(page, captchaElement, one, requireBox());
@@ -1956,7 +1983,7 @@ export class CaptchaKrakenSolver {
         continue;
       }
       const clickedThisRound: number[] = [];
-      for (const bbox of bboxes) {
+      for (const bbox of this.pressOrder(bboxes, elementBox, Vendor.RECAPTCHA)) {
         const cell = this.bboxToCell(bbox, session.gridBoxes, session.screenshotW, session.screenshotH);
         if (cell != null && clickedThisRound.includes(cell)) {
           // Two points in one tile: a second press deselects what the first selected.
@@ -2853,6 +2880,17 @@ export class CaptchaKrakenSolver {
 
   private async performSmoothMove(page: Page, x: number, y: number) {
     await this.gesture(() => this.human.move(page, [x, y]));
+  }
+
+  /**
+   * The order to press a click's targets in: nearest the pointer first, unless this vendor's click puzzles can ask for
+   * an order, which the model's own order then is. A vendor with no table entry keeps the model's order too.
+   */
+  private pressOrder<B extends readonly number[]>(bboxes: readonly B[], elementBox: Box, vendor: Vendor): B[] {
+    const entry = this.sel.selectors[vendor];
+    if (!entry || entry.orderedClicks) return [...bboxes];
+    const centres = bboxes.map((b): [number, number] => [elementBox.x + (b[0] + b[2]) / 2 * elementBox.width, elementBox.y + (b[1] + b[3]) / 2 * elementBox.height]);
+    return visitOrder(centres, this.human.at).map((i) => bboxes[i]);
   }
 
   /** Element-relative click point: a random spot inside the box, inset 10% off its border. */

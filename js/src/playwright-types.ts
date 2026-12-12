@@ -110,6 +110,8 @@ export interface PlaywrightPage extends PlaywrightScope {
 
   /** The whole viewport as a PNG: the driver's only capture, cropped locally, because a clipped one repaints the page. */
   screenshot(options?: { timeout?: number; animations?: 'disabled' | 'allow'; style?: string; scale?: 'css' | 'device';
+    /** Only for a union an element cannot photograph itself, on a zoomed-out phone layout (see `shotUnion`). */
+    fullPage?: boolean;
     clip?: { x: number; y: number; width: number; height: number } }): Promise<Buffer>;
 
   /** Optional: the mouse humanizer asks the window for its size when `viewportSize()` is null (camoufox). */
