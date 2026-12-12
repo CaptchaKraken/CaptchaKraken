@@ -22,8 +22,8 @@
     "build": "tsc",
     "demo": "tsx examples/demoSites.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "tsc -p tsconfig.test.json && node --test .test-build/*.test.js",
-    "coverage": "tsc -p tsconfig.test.json && c8 node --test .test-build/*.test.js",
+    "test": "tsc -p tsconfig.test.json && node --require ./test-seed.cjs --test .test-build/*.test.js",
+    "coverage": "tsc -p tsconfig.test.json && c8 node --require ./test-seed.cjs --test .test-build/*.test.js",
     "prepublishOnly": "npm run build",
     "postinstall": "node scripts/setup-python.js"
   },
