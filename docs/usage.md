@@ -273,8 +273,8 @@ driver — two independent blockers. Playwright is the Python path, and
 
 An agent framework, an automation platform or a remote browser service owns the
 browser, so you have no `page` to pass. Attach to it over the Chrome DevTools
-Protocol: the solver picks the tab, solves, and detaches, and the browser, the
-tab and its cookies stay as they were.
+Protocol: the solver picks the tab, solves, and detaches, leaving the browser
+and the tab open with nothing cleared.
 
 ```typescript
 import { solveOverCdp } from 'captchakraken';   // needs: npm install playwright-core

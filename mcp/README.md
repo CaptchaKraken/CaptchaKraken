@@ -42,12 +42,14 @@ to call it and how to find its browser's endpoint.
 
 `solve_captcha` takes the browser's DevTools endpoint, `cdp_url`, and, when
 more than one tab is open, `url_contains`: part of the URL of the tab with the
-captcha. It attaches, solves, and detaches, and leaves the browser, the tab and
-its cookies as they were, so the agent carries on from the solved page.
+captcha. It attaches, solves, and detaches, leaving the browser and the tab open
+with nothing cleared, so the agent carries on from the solved page. One browser
+runs one solve at a time; a second request while one runs is refused.
 
 - `http://127.0.0.1:9222` for a Chrome started with `--remote-debugging-port=9222`
   and its own `--user-data-dir`.
-- OpenClaw: the `cdpUrl` or `cdpPort` that `openclaw browser status` prints.
+- OpenClaw: the `cdpUrl` that `openclaw browser status` prints, or
+  `http://127.0.0.1:<cdpPort>` when it prints only a port.
 - Hermes: the Chrome `/browser connect` drives, or `browser.cdp_url`. The
   Chromium Hermes launches for itself has no endpoint to attach to.
 - A remote browser service: its `ws://` or `wss://` URL.

@@ -9,16 +9,24 @@ import { PLAYWRIGHT_CORE_VERSION, SOLVER_VERSION } from '../dist/solve.js';
 const skill = readFileSync(new URL('../../skills/captchakraken/SKILL.md', import.meta.url), 'utf8');
 const mcpReadme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const mcp = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const pins = (name) => [...skill.matchAll(new RegExp(`${name}@([0-9][^\\s\`]*)`, 'g'))].map((m) => m[1]);
+const pins = (doc, name) => [...doc.matchAll(new RegExp(`${name}@([0-9][^\\s\`]*)`, 'g'))].map((m) => m[1]);
+// Every page that tells someone what to run. A pin that drifts in any of them installs an older release.
+const docs = Object.fromEntries(['skills/captchakraken/SKILL.md', 'mcp/README.md', 'README.md', 'AGENTS.md', 'docs/usage.md']
+  .map((file) => [file, readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')]));
 
 test('every MCP install line pins the server this repository releases', () => {
-  assert.equal(pins('captchakraken-mcp').length, 3);
-  assert.deepEqual([...new Set(pins('captchakraken-mcp'))], [mcp.version]);
+  assert.equal(pins(skill, 'captchakraken-mcp').length, 3);
+  for (const [file, doc] of Object.entries(docs)) {
+    for (const pin of pins(doc, 'captchakraken-mcp')) assert.equal(pin, mcp.version, file);
+  }
 });
 
-test('the shell solve runs the same client and Playwright as solve_captcha', () => {
-  assert.deepEqual(pins('captchakraken'), [SOLVER_VERSION]);
-  assert.deepEqual(pins('playwright-core'), [PLAYWRIGHT_CORE_VERSION]);
+test('every shell solve runs the same client and Playwright as solve_captcha', () => {
+  assert.deepEqual(pins(skill, 'captchakraken'), [SOLVER_VERSION]);
+  for (const [file, doc] of Object.entries(docs)) {
+    for (const pin of pins(doc, 'captchakraken')) assert.equal(pin, SOLVER_VERSION, file);
+    for (const pin of pins(doc, 'playwright-core')) assert.equal(pin, PLAYWRIGHT_CORE_VERSION, file);
+  }
 });
 
 test('the skill is versioned as the client it drives, and named as its folder', () => {

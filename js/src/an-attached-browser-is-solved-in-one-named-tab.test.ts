@@ -46,3 +46,17 @@ test('attach without --cdp is refused', () => {
 test('attach refuses an option it does not know rather than ignoring it', () => {
   assert.throws(() => parseAttachArgs(['--cdp', 'http://127.0.0.1:9222', '--tab', '2']));
 });
+
+test("an error lists other tabs without their query or fragment, which can carry a person's tokens", () => {
+  const tabs = [tab('https://bank.example/account?session=SECRET#token=SECRET'), tab('about:blank'), tab('chrome://newtab/')];
+  assert.throws(() => pickTab(tabs), (error: Error) => {
+    assert.doesNotMatch(error.message, /SECRET/);
+    assert.match(error.message, /Open tabs: https:\/\/bank\.example\/account, about:blank, chrome:\/\/newtab\/\.$/);
+    return true;
+  });
+});
+
+test('a tab is still matched against its whole URL, query included', () => {
+  const checkout = tab('https://shop.example/cart?step=checkout');
+  assert.equal(pickTab([tab('https://shop.example/cart?step=basket'), checkout], 'step=checkout'), checkout);
+});

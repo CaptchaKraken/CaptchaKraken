@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { SOLVER_COMMAND, SOLVER_VERSION, SolveState, Solves } from '../dist/solve.js';
+import { SOLVER_COMMAND, SOLVER_VERSION, SolveState, Solves, solverCommand } from '../dist/solve.js';
 
 const fake = (script) => new Solves({ bin: process.execPath, args: ['-e', script, '--'] });
 const request = { cdpUrl: 'http://127.0.0.1:9222', urlContains: 'login' };
@@ -60,4 +60,26 @@ test('the solver it runs is the client released beside it', () => {
   const client = JSON.parse(readFileSync(new URL('../../js/package.json', import.meta.url), 'utf8'));
   assert.equal(SOLVER_VERSION, client.version);
   assert.ok(SOLVER_COMMAND.args.includes(`captchakraken@${client.version}`));
+});
+
+test('a second solve in a browser that is busy is refused, not started beside the first', async () => {
+  const starts = join(mkdtempSync(join(tmpdir(), 'ck-solve-')), 'starts');
+  const solves = fake(`require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
+    setTimeout(() => console.log(JSON.stringify({ solved: true, url: 'u' })), 300);`);
+  assert.equal((await solves.solve(request, 10)).state, SolveState.RUNNING);
+  const other = await solves.solve({ cdpUrl: request.cdpUrl, urlContains: 'checkout' }, 10);
+  assert.equal(other.answer.solved, false);
+  assert.match(other.answer.error, /already running in this browser \(url_contains "login"\)/);
+  assert.equal((await solves.solve(request, 5_000)).state, SolveState.DONE);
+  assert.equal(readFileSync(starts, 'utf8'), 'x', 'the busy browser got one solver');
+  assert.equal((await solves.solve({ cdpUrl: 'http://127.0.0.1:9333' }, 5_000)).state, SolveState.DONE,
+    'another browser is not held up');
+});
+
+test('on Windows the solver is npm run by this Node, not the npx shim spawn cannot start without a shell', () => {
+  const command = solverCommand('win32', 'C:\\Program Files\\nodejs\\node.exe');
+  assert.equal(command.bin, 'C:\\Program Files\\nodejs\\node.exe');
+  assert.match(command.args[0], /nodejs[\\/]node_modules[\\/]npm[\\/]bin[\\/]npx-cli\.js$/);
+  assert.deepEqual(command.args.slice(1), solverCommand('linux').args);
+  assert.equal(solverCommand('darwin').bin, 'npx');
 });

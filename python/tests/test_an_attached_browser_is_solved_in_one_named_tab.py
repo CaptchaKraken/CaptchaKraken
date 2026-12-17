@@ -65,8 +65,9 @@ def test_attach_without_cdp_is_refused():
     assert "--cdp" in run.stderr
 
 
-def test_a_browser_that_is_not_there_is_one_json_line_and_exit_1():
-    """Stdout is the wire to the MCP server and the n8n node, so even a failure is exactly one JSON line on it."""
+def test_an_attach_that_cannot_run_is_one_json_line_and_exit_1():
+    """Stdout is the wire to the MCP server, so even a failure is exactly one JSON line on it: here whichever comes
+    first, the missing `attach` extra or the closed port."""
     run = _attach("--cdp", "http://127.0.0.1:9")
     assert run.returncode == 1
     lines = run.stdout.strip().splitlines()
@@ -139,3 +140,27 @@ def test_without_playwright_attaching_says_how_to_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "playwright.sync_api", None)
     with pytest.raises(ModuleNotFoundError, match=r'pip install "captchakraken\[attach\]"'):
         solve_over_cdp("http://127.0.0.1:9222")
+
+
+def test_an_error_lists_other_tabs_without_their_query_or_fragment():
+    tabs = [Tab("https://user:pw@bank.example/account?session=SECRET#token=SECRET"), Tab("about:blank"),
+            Tab("chrome://newtab/")]
+    with pytest.raises(ValueError) as raised:
+        pick_tab(tabs)
+    assert "SECRET" not in str(raised.value) and "pw@" not in str(raised.value)
+    assert str(raised.value).endswith("Open tabs: https://bank.example/account, about:blank, chrome://newtab/.")
+
+
+def test_a_refused_connection_is_one_json_line_carrying_the_reason(monkeypatch, capfd):
+    """The CI install has no Playwright, so the solve is stubbed to fail the way a closed port does."""
+    from captchakraken import attach, cli
+
+    def refused(cdp_url, url_contains=None, config=None):
+        raise ConnectionRefusedError(f"connect ECONNREFUSED {cdp_url}")
+
+    monkeypatch.setattr(attach, "solve_over_cdp", refused)
+    with pytest.raises(SystemExit) as exited:
+        cli._attach(["--cdp", "http://127.0.0.1:9"])
+    out, _ = capfd.readouterr()
+    assert exited.value.code == 1
+    assert json.loads(out) == {"solved": False, "error": "connect ECONNREFUSED http://127.0.0.1:9"}

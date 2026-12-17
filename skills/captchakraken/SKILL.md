@@ -19,8 +19,8 @@ metadata:
 
 CaptchaKraken solves the captcha in a browser **you are already driving**. It attaches to that browser over
 the Chrome DevTools Protocol (CDP), finds the captcha in the tab, solves it with a vision model, clicks
-through, and detaches. Your tab, cookies and session stay where they were, so you carry on from the solved
-page.
+through, and detaches. The browser and the tab stay open and nothing is cleared, so you carry on from the
+solved page.
 
 Use it on sites the user is entitled to automate. It solves the captcha; it does not hide automation from
 the site.
@@ -95,7 +95,7 @@ gives the same `captchakraken attach` command in Python.
 ## Cost
 
 Checkbox and Turnstile captchas are free. Image puzzles cost $0.30 per 1,000 model responses, and a
-captcha usually takes one or two. One solve is capped at 5 billable responses. `get_balance` and
+captcha usually takes one or two. Each solve has a spending cap, which `get_pricing` states. `get_balance` and
 `get_usage` show what has been spent, and `get_topup_link` returns a page where the user can add credit.
 Nothing charges a card without the user.
 

@@ -180,8 +180,9 @@ export function createServer(baseUrl: string, clientName: string, solves: Solves
         'Attach to a Chromium you are already driving, solve the captcha showing in one of its tabs, ' +
         'and detach, leaving the tab solved and ready to continue. Needs an API key from ' +
         'create_api_key (or a self-hosted model). cdp_url is the browser\'s DevTools endpoint: ' +
-        'http://127.0.0.1:9222 for a Chrome started with --remote-debugging-port=9222, the cdpUrl or ' +
-        'cdpPort that `openclaw browser status` prints, Hermes\'s browser.cdp_url, or the ws:// or ' +
+        'http://127.0.0.1:9222 for a Chrome started with --remote-debugging-port=9222, the cdpUrl that ' +
+        '`openclaw browser status` prints (http://127.0.0.1:<cdpPort> when it prints only a port), ' +
+        'Hermes\'s browser.cdp_url, or the ws:// or ' +
         'wss:// URL of a remote browser service. If the browser has several tabs open, pass ' +
         'url_contains to say which. A first call installs the solver and can take a few minutes: if ' +
         'it answers that the solve is still running, call it again with the same arguments to keep ' +

@@ -10,9 +10,10 @@ semantic versioning; v2 is a major, **breaking** release.
 - **Solve in a browser something else drives.** `solveOverCdp(cdpUrl)` in
   TypeScript and `solve_over_cdp(cdp_url)` in Python attach to a running
   Chromium over the Chrome DevTools Protocol, solve the captcha in one of its
-  tabs, and detach, leaving the browser, the tab and its cookies as they were.
-  `urlContains` picks the tab when several are open; an ambiguous one is an
-  error listing them. `captchakraken attach --cdp <url>` does the same from a
+  tabs, and detach, leaving the browser and the tab open with nothing cleared.
+  `urlContains` (`url_contains` in Python, `--url-contains` on the command
+  line) picks the tab when several are open; an ambiguous one is an error
+  listing them by scheme, host and path. `captchakraken attach --cdp <url>` does the same from a
   shell and prints one line of JSON. TypeScript needs `playwright-core`, now an
   optional peer dependency; Python needs the new `captchakraken[attach]` extra.
 - **`solve_captcha` in the MCP server** (captchakraken-mcp 0.2.0). An agent

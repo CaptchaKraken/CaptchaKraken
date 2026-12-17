@@ -258,8 +258,8 @@ account. What each one is for:
 
 An agent framework (OpenClaw, Hermes, a remote browser service) drives the
 browser, so there is no `page` object to hand the solver. Attach to the browser
-over CDP instead: it solves the captcha in one tab and detaches, leaving the tab
-and its cookies as they were.
+over CDP instead: it solves the captcha in one tab and detaches, leaving the
+browser and the tab open with nothing cleared.
 
 | From | Call |
 |---|---|
@@ -269,8 +269,9 @@ and its cookies as they were.
 | Python | `solve_over_cdp(cdp_url, url_contains)`, after `pip install "captchakraken[attach]"` |
 
 `cdp_url` is `http://127.0.0.1:9222` for a Chrome started with
-`--remote-debugging-port=9222` and its own `--user-data-dir`, the `cdpUrl` or
-`cdpPort` that `openclaw browser status` prints, Hermes's `browser.cdp_url`, or a
+`--remote-debugging-port=9222` and its own `--user-data-dir`, the `cdpUrl` that
+`openclaw browser status` prints (or `http://127.0.0.1:<cdpPort>` when it prints
+only a port), Hermes's `browser.cdp_url`, or a
 remote service's `ws://` URL. Only Chromium-based browsers speak CDP. The command
 prints one JSON line and exits 0 when solved, 1 when not, 3 when the API refused.
 Several open tabs and no `url_contains` is an error listing them, never a guess.

@@ -325,9 +325,9 @@ something every browser-driver install should pay for.
 | `mcp/src/api.ts` | The HTTP client for the control plane's `/api/v1`, including how a failure is turned into something an agent can act on. |
 | `mcp/src/credentials.ts` | Where the client's token and the minted solving key live on disk, and the `0600` modes they are written with. The secret half of a key is written straight to that file and never returned through the conversation. |
 | `mcp/test/pricing.test.mjs` | Run on the built output by `npm test`, like every file here: `get_pricing` against both rate-card shapes and a card with neither. |
-| `mcp/test/solve.test.mjs` | The solve child, with `node -e` as the solver: one JSON answer, a slow solve resumed rather than restarted, a dead or missing solver reported, and the pin held to `js/package.json`. |
+| `mcp/test/solve.test.mjs` | The solve child, with `node -e` as the solver: one JSON answer, a slow solve resumed rather than restarted, a second solve in a busy browser refused, a dead or missing solver reported, the Windows command, and the pin held to `js/package.json`. |
 | `mcp/test/registry.test.mjs` | `server.json` names this package at this version, and `mcpName` names it back. |
-| `mcp/test/skill.test.mjs` | The skill's pinned versions are the ones this repository releases, and it stays installable in Hermes: no Hermes config path (its scanner blocks one as persistence) and no dashed value after `hermes mcp add --args`. |
+| `mcp/test/skill.test.mjs` | Every version pinned in the skill, the READMEs, AGENTS.md and usage.md is the one this repository releases, and it stays installable in Hermes: no Hermes config path (its scanner blocks one as persistence) and no dashed value after `hermes mcp add --args`. |
 
 ## `skills/captchakraken/` — the agent skill
 

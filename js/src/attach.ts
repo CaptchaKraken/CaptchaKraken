@@ -29,12 +29,25 @@ interface CdpConnector {
   connectOverCDP(endpointURL: string): Promise<CdpBrowser>;
 }
 
+/**
+ * A tab as an error shows it: scheme, host and path. Query strings and fragments carry session ids and tokens, and
+ * the tabs listed may be ones the caller never opened (an agent attached to a person's own browser).
+ */
+export function shownUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.host ? `${parsed.protocol}//${parsed.host}${parsed.pathname}` : `${parsed.protocol}${parsed.pathname}`;
+  } catch {
+    return url.split(/[?#]/)[0];
+  }
+}
+
 /** The one tab to solve in. Ambiguity is an error, never a guess: a click in the wrong tab is a click on someone's page. */
 export function pickTab<T extends AttachedTab>(tabs: T[], urlContains?: string): T {
   if (tabs.length === 0) throw new Error('The browser has no open tabs.');
   const candidates = urlContains === undefined ? tabs : tabs.filter((tab) => tab.url().includes(urlContains));
   if (candidates.length === 1) return candidates[0];
-  const open = tabs.map((tab) => tab.url()).join(', ');
+  const open = tabs.map((tab) => shownUrl(tab.url())).join(', ');
   if (candidates.length === 0) throw new Error(`No open tab's URL contains "${urlContains}". Open tabs: ${open}.`);
   throw new Error(urlContains === undefined
     ? `The browser has ${tabs.length} tabs open; pass part of the URL of the one to solve (urlContains, url_contains or --url-contains). Open tabs: ${open}.`
@@ -55,7 +68,7 @@ function chromium(): CdpConnector {
  *
  * `cdpUrl` is the browser's DevTools endpoint: `http://127.0.0.1:9222` for a browser started with
  * `--remote-debugging-port=9222`, or the `ws://`/`wss://` URL a remote browser service gives you. Detaching leaves the
- * browser, its tabs and its cookies as they were, so the caller carries on from the solved page.
+ * browser and its tabs open and clears nothing, so the caller carries on from the solved page.
  */
 export async function solveOverCdp(cdpUrl: string, options: AttachOptions = {}): Promise<AttachResult> {
   const browser = await chromium().connectOverCDP(cdpUrl);

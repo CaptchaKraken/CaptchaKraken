@@ -745,9 +745,20 @@ npm client, at `SOLVER_VERSION`, run through `npx -p` beside a pinned
 solver after the first call. `SOLVER_VERSION` must equal `js/package.json`'s
 version (a test holds it there), and `publish-mcp` waits for `publish-npm`, so
 the server never points at a client npm does not have yet. A solve outlives
-`TOOL_WAIT_MS` routinely on its first run, so it is kept by tab and the same
-call resumes it, as `sign_in` does; a finished answer is forgotten only once a
-call has collected it.
+`TOOL_WAIT_MS` routinely on its first run, so it is kept by browser endpoint and
+the same call resumes it, as `sign_in` does; a finished answer is forgotten only
+once a call has collected it. A second request for a browser with a solve
+running is refused, whatever its `url_contains`: two hints can name the same tab,
+and two solvers in one tab click over each other.
+
+**Errors list tabs by scheme, host and path only.** An agent attached to a
+person's own Chrome (Hermes's `/browser connect`) sees tabs it never opened, and
+their query strings and fragments carry session ids and tokens into the agent's
+transcript. Matching still runs on the whole URL.
+
+**On Windows the MCP runs npm's `npx-cli.js` with its own Node, not `npx`.**
+`npx` is a `.cmd` shim there, which `spawn` cannot start without a shell, and a
+shell would parse the agent-supplied CDP URL as shell syntax.
 
 **Attaching picks a tab by rule, and ambiguity is an error.** `pickTab` /
 `pick_tab` solve the only tab, or the one tab whose URL contains `urlContains`.

@@ -147,7 +147,7 @@ Or run the same solve from a shell:
 npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222
 ```
 
-The [skill](./skills/captchakraken/SKILL.md) installs in OpenClaw (`openclaw skills install @captchakraken/captchakraken`) and Hermes (`hermes skills install CaptchaKraken/CaptchaKraken/skills/captchakraken`), and has the setup for each agent. In code, `solveOverCdp(cdpUrl)` (TypeScript) and `solve_over_cdp(cdp_url)` (Python) do the same.
+The [skill](./skills/captchakraken/SKILL.md) has the setup for each agent; install it with `openclaw skills install ./skills/captchakraken` from a clone, or `hermes skills install CaptchaKraken/CaptchaKraken/skills/captchakraken`. In code, `solveOverCdp(cdpUrl)` (TypeScript, with `npm install playwright-core`) and `solve_over_cdp(cdp_url)` (Python, with `pip install "captchakraken[attach]"`) do the same.
 
 Browser frameworks, mobile and touch input, custom selectors and the CLI: [docs/usage.md](./docs/usage.md). Everything else: [docs/](./docs/README.md) and [AGENTS.md](./AGENTS.md).
 

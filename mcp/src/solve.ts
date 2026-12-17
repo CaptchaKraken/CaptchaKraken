@@ -4,6 +4,7 @@
  * `captchakraken attach`, the same command a person runs, at versions pinned here; see TRIBAL_KNOWLEDGE.md.
  */
 import { spawn } from 'node:child_process';
+import { win32 } from 'node:path';
 
 /** The release of the `captchakraken` client that `solve_captcha` runs. A test holds it to js/package.json. */
 export const SOLVER_VERSION = '5.4.0';
@@ -15,11 +16,20 @@ export interface Command {
   args: readonly string[];
 }
 
-export const SOLVER_COMMAND: Command = {
-  bin: 'npx',
-  args: ['--yes', '-p', `captchakraken@${SOLVER_VERSION}`, '-p', `playwright-core@${PLAYWRIGHT_CORE_VERSION}`,
-    'captchakraken', 'attach'],
-};
+const NPX_ARGS = ['--yes', '-p', `captchakraken@${SOLVER_VERSION}`, '-p', `playwright-core@${PLAYWRIGHT_CORE_VERSION}`,
+  'captchakraken', 'attach'];
+
+/**
+ * `npx` itself everywhere but Windows, where it is a `.cmd` shim that `spawn` cannot start without a shell, and a
+ * shell would read the caller's URL as shell syntax. There it is npm's own entry script, run by this Node, from the
+ * `node_modules\npm` the Windows installer puts beside `node.exe`.
+ */
+export function solverCommand(platform: NodeJS.Platform = process.platform, execPath = process.execPath): Command {
+  if (platform !== 'win32') return { bin: 'npx', args: NPX_ARGS };
+  return { bin: execPath, args: [win32.join(win32.dirname(execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js'), ...NPX_ARGS] };
+}
+
+export const SOLVER_COMMAND: Command = solverCommand();
 
 /** What `captchakraken attach` prints: one JSON line, the same from both ports. */
 export interface AttachAnswer {
@@ -66,28 +76,34 @@ function attach(command: Command, request: SolveRequest): Promise<AttachAnswer> 
 }
 
 /**
- * One solve per browser tab, waited on for at most `waitMs`. A first run installs the solver, which takes longer than
- * a common 60 s MCP client timeout, so a slow solve returns RUNNING and the same request resumes it: the sign-in
- * tool's pattern, for the same reason.
+ * One solve per browser at a time, waited on for at most `waitMs`. Two solves in one browser could act on the same
+ * tab at once, whatever their hints say, so a second request while one runs is refused, not started. A first run
+ * installs the solver, which takes longer than a common 60 s MCP client timeout, so a slow solve returns RUNNING and
+ * the same request resumes it: the sign-in tool's pattern, for the same reason.
  */
 export class Solves {
-  private readonly running = new Map<string, Promise<AttachAnswer>>();
+  private readonly running = new Map<string, { urlContains: string | undefined; job: Promise<AttachAnswer> }>();
 
   constructor(private readonly command: Command = SOLVER_COMMAND) {}
 
   async solve(request: SolveRequest, waitMs: number): Promise<SolveOutcome> {
-    const key = JSON.stringify([request.cdpUrl, request.urlContains ?? null]);
-    let job = this.running.get(key);
-    if (!job) {
-      job = attach(this.command, request);
-      this.running.set(key, job);
+    let entry = this.running.get(request.cdpUrl);
+    if (entry && entry.urlContains !== request.urlContains) {
+      const hint = entry.urlContains === undefined ? 'no url_contains' : `url_contains "${entry.urlContains}"`;
+      return { state: SolveState.DONE, answer: { solved: false, error:
+        `Another solve is already running in this browser (${hint}). Call solve_captcha with those same arguments ` +
+        'to wait for it before starting another.' } };
+    }
+    if (!entry) {
+      entry = { urlContains: request.urlContains, job: attach(this.command, request) };
+      this.running.set(request.cdpUrl, entry);
     }
     let timer: NodeJS.Timeout | undefined;
     const waited = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), waitMs); });
-    const answer = await Promise.race([job, waited]).finally(() => clearTimeout(timer));
+    const answer = await Promise.race([entry.job, waited]).finally(() => clearTimeout(timer));
     if (answer === null) return { state: SolveState.RUNNING };
     // Forgotten only once an answer is handed back, so one that lands between two calls is not lost to a fresh solve.
-    this.running.delete(key);
+    this.running.delete(request.cdpUrl);
     return { state: SolveState.DONE, answer };
   }
 }
