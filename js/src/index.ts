@@ -6,6 +6,8 @@ export { CaptchaKrakenSolver } from './solver';
 export { watchPage } from './watcher';
 export type { CaptchaWatcher, WatchOptions, WatchableSolver } from './watcher';
 export { fromPuppeteer } from './puppeteer-adapter';
+export { solveOverCdp } from './attach';
+export type { AttachOptions, AttachResult } from './attach';
 export type { Page, PlaywrightPage, PlaywrightFrame, PlaywrightElementHandle, PlaywrightLocator, PlaywrightScope } from './playwright-types';
 
 // Configuration

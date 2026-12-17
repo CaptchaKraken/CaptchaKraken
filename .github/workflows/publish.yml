@@ -133,13 +133,19 @@ jobs:
   # It is NOT a dependency of the `captchakraken` package on purpose. The client
   # has one runtime dep; the MCP needs the MCP SDK and zod. Those belong on the
   # one-time onboarding path, not on every browser-driver install.
+  #
+  # It waits for publish-npm because `solve_captcha` runs `captchakraken@<SOLVER_VERSION>` through npx, and that
+  # version is the client this same push releases: an MCP server published first would point at a version npm
+  # does not have yet.
   publish-mcp:
-    name: Publish npm (captchakraken-mcp)
-    needs: verify
+    name: Publish npm + MCP Registry (captchakraken-mcp)
+    needs: [verify, publish-npm]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      id-token: write        # OIDC trusted publishing + provenance
+      id-token: write        # OIDC: npm trusted publishing + provenance, and the MCP Registry login
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28
     defaults:
       run:
         working-directory: mcp
@@ -192,6 +198,43 @@ jobs:
           NOT cover this package. Then re-run this job."
           fi
           exit 1
+
+      # The listing on registry.modelcontextprotocol.io. The registry verifies ownership by reading `mcpName` from
+      # the package npm now serves, and grants the io.github.CaptchaKraken namespace to this repository's OIDC
+      # token, so there is no secret. A version already listed is done, not broken, like the publishes above.
+      - name: Already in the MCP Registry?
+        id: listed
+        run: |
+          NAME=$(node -p "require('./server.json').name")
+          VER=$(node -p "require('./server.json').version")
+          URL="https://registry.modelcontextprotocol.io/v0.1/servers/$(node -p "encodeURIComponent('$NAME')")/versions/$VER"
+          if curl --fail --silent --output /dev/null "$URL"; then
+            echo "$NAME $VER is already listed — skipping."
+            echo "listed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install cosign
+        if: steps.listed.outputs.listed != 'true'
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        if: steps.listed.outputs.listed != 'true'
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Publish to the MCP Registry
+        if: steps.listed.outputs.listed != 'true'
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
 
   publish-pypi:
     name: Publish PyPI (captchakraken)

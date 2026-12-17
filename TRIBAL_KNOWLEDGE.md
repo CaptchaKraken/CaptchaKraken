@@ -730,8 +730,56 @@ hid behind an 87% held-out score.
 
 ## The MCP server
 
-**Nothing spends money without a human.** `get_topup_link` returns a URL. It
-does not charge a card, and there is no tool that can.
+**Nothing charges a card without a human.** `get_topup_link` returns a URL. It
+does not charge a card, and there is no tool that can. `solve_captcha` spends
+credits already bought, which is what the key is for.
+
+**`solve_captcha` runs the solver as a child process, never in the server.**
+Three reasons, each sufficient. The solver logs to stdout, and stdout is this
+server's MCP transport. Installing the client runs a Python bootstrap, and the
+account tools are the onboarding path, which must stay light (see the first
+section). And a solve that crashes, or a browser that hangs the CDP connection,
+takes down a child, not every tool. The child is `captchakraken attach` from the
+npm client, at `SOLVER_VERSION`, run through `npx -p` beside a pinned
+`playwright-core`: the MCP package keeps its two dependencies and npm caches the
+solver after the first call. `SOLVER_VERSION` must equal `js/package.json`'s
+version (a test holds it there), and `publish-mcp` waits for `publish-npm`, so
+the server never points at a client npm does not have yet. A solve outlives
+`TOOL_WAIT_MS` routinely on its first run, so it is kept by tab and the same
+call resumes it, as `sign_in` does; a finished answer is forgotten only once a
+call has collected it.
+
+**Attaching picks a tab by rule, and ambiguity is an error.** `pickTab` /
+`pick_tab` solve the only tab, or the one tab whose URL contains `urlContains`.
+Several tabs and no hint, or a hint that matches none or several, raise an error
+listing the open tabs. Guessing — the newest tab, the one with a captcha — would
+mean the solver clicking on a page the agent did not mean, in a browser that
+belongs to someone else. Detaching is `browser.close()` on the CDP connection,
+which only disconnects: verified against a live Chromium, whose tab and process
+both survived it from each port.
+
+**`attach` lives in the TypeScript driver's bin, not the Python CLI's table,
+for the npm package.** Every other `npx captchakraken` command forwards to the
+engine, but attaching is driving a browser, which is the driver's job; the
+Python CLI has its own `attach` on Playwright for pip users. Both print one JSON
+line on stdout with the solver's log moved to stderr, and use the CLI's exit
+codes, so `solve_captcha` reads either. The bin's first-run Python bootstrap
+prints to stderr for the same reason: on a first `npx` run its pip output once
+came out ahead of the JSON answer.
+
+**The skill pins exact versions, and the MCP tests hold them.** ClawHub refuses
+"remote `npx @latest` execution without clear reviewability", and a skill that
+names an unpinned package runs whatever was published last. Every `npx` line in
+`skills/captchakraken/SKILL.md` names the version this repository releases;
+`mcp/test/skill.test.mjs` fails when one drifts.
+
+**There is no n8n node, because n8n's own toolchain cannot ship one that drives
+a browser.** n8n 3.0 (November 2026) loads only verified community nodes by
+default, and its lint rules — which `n8n-node release` runs — forbid runtime
+dependencies, child processes, `process` and file access in every community
+node, verified or not. A node can make HTTP calls and nothing else, so an n8n
+integration is a node calling a hosted endpoint that drives the customer's
+remote browser, which does not exist yet.
 
 **Two credentials in two files, nothing encrypted, keyed by base URL.** `ckm_`
 can mint and `ck_live_` can only spend; one file holding both is a strictly
@@ -745,7 +793,7 @@ the key, since a key without one authenticates flawlessly against a local port
 with nothing behind it. `CAPTCHA_KRAKEN_STATE_DIR` is honoured because the
 Python client honours it.
 
-**`SIGN_IN_WAIT_MS = 25_000`, and the device flow resumes.** Sixty seconds is a
+**`TOOL_WAIT_MS = 25_000`, and the device flow resumes.** Sixty seconds is a
 common MCP client timeout and a sign-in that blocks for two minutes gets killed
 with the device code stranded, so the tool returns `waiting`, persists the
 pending code, and the next call resumes it. `slow_down` doubles the interval
@@ -827,8 +875,10 @@ comparing the report's file list against `src/*.ts` leaves exactly one file out,
 that comparison when adding a module; do not reach for `--all`.
 
 **`mcp/` has no coverage number because it has almost no test suite.** Its gates
-are a type-check, a build, a real MCP handshake against the built binary, and one
-unit test of `get_pricing`'s text against both rate-card shapes. A
+are a type-check, a build, a real MCP handshake against the built binary, and a
+few unit tests on the built output: `get_pricing`'s text against both rate-card
+shapes, the `solve_captcha` child process, and the version pins in `server.json`
+and the skill. A
 percentage measured over a smoke test would describe nothing, and inventing one
 to fill the column is worse than leaving the column empty.
 

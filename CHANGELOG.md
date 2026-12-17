@@ -5,6 +5,24 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+### Added
+
+- **Solve in a browser something else drives.** `solveOverCdp(cdpUrl)` in
+  TypeScript and `solve_over_cdp(cdp_url)` in Python attach to a running
+  Chromium over the Chrome DevTools Protocol, solve the captcha in one of its
+  tabs, and detach, leaving the browser, the tab and its cookies as they were.
+  `urlContains` picks the tab when several are open; an ambiguous one is an
+  error listing them. `captchakraken attach --cdp <url>` does the same from a
+  shell and prints one line of JSON. TypeScript needs `playwright-core`, now an
+  optional peer dependency; Python needs the new `captchakraken[attach]` extra.
+- **`solve_captcha` in the MCP server** (captchakraken-mcp 0.2.0). An agent
+  that drives a browser (OpenClaw, Hermes, Claude Code) passes that browser's
+  CDP URL and gets the captcha solved. The server is listed in the MCP Registry
+  as `io.github.CaptchaKraken/captchakraken`.
+- **An agent skill**, `skills/captchakraken/SKILL.md`, for OpenClaw and Hermes:
+  when to call `solve_captcha` and where each agent's browser endpoint comes
+  from.
+
 ## [5.3.0] - 2026-12-11
 
 ### Added

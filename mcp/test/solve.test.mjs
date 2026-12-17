@@ -1,0 +1,63 @@
+// solve_captcha's child process, with `node -e` standing in for `captchakraken attach`. Runs on the built output.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { SOLVER_COMMAND, SOLVER_VERSION, SolveState, Solves } from '../dist/solve.js';
+
+const fake = (script) => new Solves({ bin: process.execPath, args: ['-e', script, '--'] });
+const request = { cdpUrl: 'http://127.0.0.1:9222', urlContains: 'login' };
+
+test('a finished solve hands back the one JSON line the solver printed', async () => {
+  const solves = fake(`console.error('log lines go to stderr');
+    console.log(JSON.stringify({ solved: true, url: 'https://example.com/login', verdicts: [] }));`);
+  assert.deepEqual(await solves.solve(request, 5_000),
+    { state: SolveState.DONE, answer: { solved: true, url: 'https://example.com/login', verdicts: [] } });
+});
+
+test('the solver is told the endpoint and the tab', async () => {
+  const solves = fake('console.log(JSON.stringify({ solved: true, url: process.argv.slice(1).join(" ") }))');
+  const outcome = await solves.solve(request, 5_000);
+  assert.equal(outcome.answer.url, '--cdp http://127.0.0.1:9222 --url-contains login');
+});
+
+test('a slow solve answers RUNNING, and the same request resumes it instead of starting another', async () => {
+  const starts = join(mkdtempSync(join(tmpdir(), 'ck-solve-')), 'starts');
+  const solves = fake(`require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
+    setTimeout(() => console.log(JSON.stringify({ solved: true, url: 'u' })), 400);`);
+  assert.deepEqual(await solves.solve(request, 20), { state: SolveState.RUNNING });
+  const resumed = await solves.solve(request, 5_000);
+  assert.equal(resumed.state, SolveState.DONE);
+  assert.equal(readFileSync(starts, 'utf8'), 'x', 'one solve, not two');
+});
+
+test('an answer that lands between two calls is kept for the next one, then forgotten', async () => {
+  const starts = join(mkdtempSync(join(tmpdir(), 'ck-solve-')), 'starts');
+  const solves = fake(`require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
+    setTimeout(() => console.log(JSON.stringify({ solved: true, url: 'u' })), 100);`);
+  assert.equal((await solves.solve(request, 10)).state, SolveState.RUNNING);
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  assert.equal((await solves.solve(request, 10)).state, SolveState.DONE);
+  assert.equal((await solves.solve(request, 5_000)).state, SolveState.DONE);
+  assert.equal(readFileSync(starts, 'utf8'), 'xx', 'a collected answer is not handed out twice');
+});
+
+test('a solver that dies without an answer says so, with what it printed', async () => {
+  const outcome = await fake("console.error('Python 3.11 or newer is needed'); process.exit(1)").solve(request, 5_000);
+  assert.equal(outcome.answer.solved, false);
+  assert.match(outcome.answer.error, /exited 1 without an answer[\s\S]*Python 3\.11 or newer is needed/);
+});
+
+test('a solver that cannot start is a failed solve, not a crashed server', async () => {
+  const outcome = await new Solves({ bin: 'captchakraken-no-such-binary', args: [] }).solve(request, 5_000);
+  assert.equal(outcome.answer.solved, false);
+  assert.match(outcome.answer.error, /Could not start the solver/);
+});
+
+test('the solver it runs is the client released beside it', () => {
+  const client = JSON.parse(readFileSync(new URL('../../js/package.json', import.meta.url), 'utf8'));
+  assert.equal(SOLVER_VERSION, client.version);
+  assert.ok(SOLVER_COMMAND.args.includes(`captchakraken@${client.version}`));
+});

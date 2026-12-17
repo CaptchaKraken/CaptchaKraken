@@ -34,6 +34,7 @@ you.
 ```bash
 pip install captchakraken            # the client: grid detection + planner + CLI
 pip install "captchakraken[serve]"   # ...and the vLLM serving stack, to host it
+pip install "captchakraken[attach]"  # ...and Playwright, to attach to a running browser
 ```
 
 Python 3.11+.
@@ -55,6 +56,18 @@ with sync_playwright() as p:
 
 `PageSolver().watch(page)` installs a background watcher instead, for when you
 do not know if or when a captcha will appear; stop it with `.stop()`.
+
+A browser something else drives (an agent's, a remote service's) has no page
+object to hand over. Attach to it over CDP instead:
+
+```python
+from captchakraken import solve_over_cdp  # pip install "captchakraken[attach]"
+
+print(solve_over_cdp("http://127.0.0.1:9222", url_contains="login").result.is_solved)
+```
+
+`captchakraken attach --cdp <url>` does the same from a shell and prints one
+line of JSON.
 
 No browser, just an image:
 
