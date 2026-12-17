@@ -1,6 +1,6 @@
 /**
- * NOTHING SPENDS MONEY WITHOUT A HUMAN. `get_topup_link` returns a URL; it does not charge a card, and
- * there is no tool that can.
+ * NOTHING CHARGES A CARD WITHOUT A HUMAN. `get_topup_link` returns a URL; it does not charge a card, and
+ * there is no tool that can. `solve_captcha` spends credits already bought, as any use of the key does.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -17,9 +17,11 @@ import {
 } from './credentials.js';
 import type { PendingDevice } from './credentials.js';
 import { describePricing, type Pricing } from './pricing.js';
+import { SolveState, Solves, type AttachAnswer } from './solve.js';
 
-// Under the common 60s MCP client timeout: a sign-in that blocks for two minutes gets killed with the device code stranded.
-const SIGN_IN_WAIT_MS = 25_000;
+// Under the common 60s MCP client timeout: a tool that blocks for two minutes gets killed with its work stranded, so
+// a sign-in or a solve that takes longer answers "still waiting" and the next call resumes it.
+const TOOL_WAIT_MS = 25_000;
 
 /** What the device-code poll came back with. */
 export const PollKind = { GRANTED: 'granted', WAITING: 'waiting', DENIED: 'denied', DEAD: 'dead' } as const;
@@ -147,16 +149,60 @@ function describe(error: unknown): ToolResult {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function createServer(baseUrl: string, clientName: string): McpServer {
+function describeSolve(answer: AttachAnswer): ToolResult {
+  if (answer.solved) {
+    const verdicts = (answer.verdicts ?? []).map((v) => `${v.vendor}: ${v.verdict}`).join(', ');
+    return text(`Solved the captcha in ${answer.url}.${verdicts ? ` The vendor answered: ${verdicts}.` : ''} ` +
+      'The page is ready to continue.');
+  }
+  const fix = answer.resolutionUrl ? ` To fix it: ${answer.resolutionUrl}` : '';
+  return failure(`Not solved: ${answer.error ?? 'the captcha is still on the page.'}${fix}`);
+}
+
+export function createServer(baseUrl: string, clientName: string, solves: Solves = new Solves()): McpServer {
   const api = new ControlPlane(baseUrl);
   const server = new McpServer(
-    { name: 'captchakraken', version: '0.1.4' },
+    { name: 'captchakraken', version: '0.2.0' },
     {
       instructions:
-        'CaptchaKraken account management. Use sign_in once to connect a GitHub account, ' +
-        'create_api_key to get a key for the captcha-solving endpoint, and get_usage / ' +
-        'get_balance to see what has been spent. This server does not solve captchas itself — ' +
-        'the key it mints is used against the OpenAI-compatible endpoint reported by get_account.',
+        'CaptchaKraken solves captchas in a browser you are already driving. Use sign_in once to ' +
+        'connect a GitHub account and create_api_key to get a key; then, when a page you are ' +
+        'automating shows a captcha, call solve_captcha with that browser\'s DevTools (CDP) URL. ' +
+        'get_usage and get_balance show what has been spent.',
+    },
+  );
+
+  server.registerTool(
+    'solve_captcha',
+    {
+      title: 'Solve a captcha in a running browser',
+      description:
+        'Attach to a Chromium you are already driving, solve the captcha showing in one of its tabs, ' +
+        'and detach, leaving the tab solved and ready to continue. Needs an API key from ' +
+        'create_api_key (or a self-hosted model). cdp_url is the browser\'s DevTools endpoint: ' +
+        'http://127.0.0.1:9222 for a Chrome started with --remote-debugging-port=9222, the cdpUrl that ' +
+        '`openclaw browser status` prints (http://127.0.0.1:<cdpPort> when it prints only a port), ' +
+        'Hermes\'s browser.cdp_url, or the ws:// or ' +
+        'wss:// URL of a remote browser service. If the browser has several tabs open, pass ' +
+        'url_contains to say which. A first call installs the solver and can take a few minutes: if ' +
+        'it answers that the solve is still running, call it again with the same arguments to keep ' +
+        'waiting on the same solve. Spends credits per model response, like any use of the key.',
+      inputSchema: {
+        cdp_url: z.string().describe('The browser\'s DevTools endpoint: http(s)://host:port, or a ws:// or wss:// URL.'),
+        url_contains: z
+          .string()
+          .optional()
+          .describe('Solve in the tab whose URL contains this. Needed when more than one tab is open.'),
+      },
+      annotations: { title: 'Solve a captcha', destructiveHint: false, openWorldHint: true },
+    },
+    async ({ cdp_url, url_contains }) => {
+      const outcome = await solves.solve({ cdpUrl: cdp_url, urlContains: url_contains }, TOOL_WAIT_MS);
+      if (outcome.state === SolveState.RUNNING) {
+        return text('The solve is still running (a first run also installs the solver). Call solve_captcha ' +
+          'again with the same arguments to keep waiting on it; do not touch the tab meanwhile.');
+      }
+      return describeSolve(outcome.answer);
     },
   );
 
@@ -687,7 +733,7 @@ type PollOutcome =
 
 /** The pending code is persisted, so a `waiting` return resumes the same request on the next call. */
 async function pollForToken(api: ControlPlane, pending: PendingDevice): Promise<PollOutcome> {
-  const deadline = Date.now() + SIGN_IN_WAIT_MS;
+  const deadline = Date.now() + TOOL_WAIT_MS;
   let interval = Math.max(1, pending.intervalSeconds) * 1000;
 
   while (Date.now() < deadline) {

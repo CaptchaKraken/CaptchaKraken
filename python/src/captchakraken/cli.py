@@ -333,6 +333,50 @@ def _status(args):
     return server_manager.status()
 
 
+ATTACH_USAGE = """usage: captchakraken attach --cdp <url> [--url-contains <text>]
+
+Attach to a running Chromium, solve the captcha in one of its tabs, and detach.
+  --cdp           the browser's DevTools endpoint: http://127.0.0.1:9222, or a ws:// or wss:// URL
+  --url-contains  solve in the tab whose URL contains this (needed when several tabs are open)
+
+Prints one line of JSON. Exit status: 0 solved, 1 not solved, 3 the API refused."""
+
+
+def _attach(args):
+    """Stdout carries exactly one JSON line, the same in both ports.
+
+    Everything else is moved to stderr twice: `sys.stdout`, which need not be descriptor 1, and descriptor 1, which a
+    process the solver starts (a local server waking up) inherits and would otherwise print ahead of the answer.
+    """
+    import contextlib
+
+    from .attach import solve_over_cdp
+
+    parser = argparse.ArgumentParser(prog="captchakraken attach")
+    parser.add_argument("--cdp", required=True)
+    parser.add_argument("--url-contains", default=None)
+    parsed = parser.parse_args(args)
+
+    sys.stdout.flush()
+    answer = os.fdopen(os.dup(1), "w")
+    os.dup2(2, 1)
+
+    def emit(payload: Dict[str, Any], code: int) -> None:
+        print(json.dumps(payload), file=answer, flush=True)
+        sys.exit(code)
+
+    try:
+        with contextlib.redirect_stdout(sys.stderr):
+            attached = solve_over_cdp(parsed.cdp, url_contains=parsed.url_contains)
+    except CaptchaKrakenAPIError as e:
+        emit({"solved": False, "error": str(e), "code": e.code, "resolutionUrl": e.resolution_url}, 3)
+    except Exception as e:
+        emit({"solved": False, "error": str(e)}, 1)
+    verdicts = [{"vendor": v.vendor.value, "verdict": v.verdict.value} for v in attached.result.verdicts]
+    emit({"solved": attached.result.is_solved, "url": attached.url, "verdicts": verdicts},
+         0 if attached.result.is_solved else 1)
+
+
 def _demo(args):
     from . import demo
 
@@ -407,6 +451,7 @@ COMMANDS: Dict[str, Callable[[List[str]], Any]] = {
     "stop": _stop,
     "status": _status,
     "demo": _demo,
+    "attach": _attach,
     "fetch": _fetch,
     "update": _fetch,
 }
@@ -419,6 +464,7 @@ USER_COMMANDS = """commands:
   stop                  stop the local server and keep it off
   status                show the endpoint, model and whether it is up
   demo [site ...]       solve the public demo pages with your setup
+  attach --cdp <url>    solve the captcha in a browser that is already running
   server ensure         start the local server if it should be running
 
 Run `captchakraken <command> --help` for a command's options.
@@ -433,6 +479,7 @@ COMMAND_HELP = {
     "demo": ("usage: captchakraken demo [--list] [--headed] [site ...]\n\n"
              "Solve the public demo pages with your setup: all of them, or the sites named.\n"
              "  --list    list the sites\n  --headed  show the browser"),
+    "attach": ATTACH_USAGE,
     "server": "usage: captchakraken server {start,ensure,stop,status,run}\n\nManage the local server directly.",
 }
 

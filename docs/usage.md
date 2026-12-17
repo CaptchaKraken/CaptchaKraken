@@ -269,6 +269,42 @@ against CaptchaKraken's own `requests`, and is async-only against a synchronous
 driver — two independent blockers. Playwright is the Python path, and
 `patchright` / `camoufox` are stealth-patched builds of it.
 
+### A browser something else drives — attach over CDP
+
+An agent framework, an automation platform or a remote browser service owns the
+browser, so you have no `page` to pass. Attach to it over the Chrome DevTools
+Protocol: the solver picks the tab, solves, and detaches, leaving the browser
+and the tab open with nothing cleared.
+
+```typescript
+import { solveOverCdp } from 'captchakraken';   // needs: npm install playwright-core
+
+const { url, result } = await solveOverCdp('http://127.0.0.1:9222', { urlContains: 'login' });
+```
+
+```python
+from captchakraken import solve_over_cdp  # needs: pip install "captchakraken[attach]"
+
+attached = solve_over_cdp("http://127.0.0.1:9222", url_contains="login")
+print(attached.url, attached.result.is_solved)
+```
+
+```bash
+npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222
+```
+
+The endpoint is `http://host:port` for a Chrome started with
+`--remote-debugging-port` (Chrome 136 and later need a non-default
+`--user-data-dir` for that), or a remote service's `ws://` / `wss://` URL. With
+one tab open, that tab is solved; with several, `urlContains` names it, and an
+ambiguous or unmatched one is an error listing the open tabs, never a guess.
+Only Chromium speaks CDP, so a Firefox or camoufox browser cannot be attached
+to. The command prints one JSON line on stdout, `{"solved": …, "url": …,
+"verdicts": […]}` or `{"solved": false, "error": …}`, with the solver's log on
+stderr, and exits 0 solved, 1 not solved, 3 the API refused. Agents get the
+same thing as the MCP tool `solve_captcha`; the setup for OpenClaw and Hermes
+is in [the skill](../skills/captchakraken/SKILL.md).
+
 ## How it moves — mouse, mobile, none, or yours
 
 Solving a captcha is two jobs: reading the puzzle, and *performing* the answer.

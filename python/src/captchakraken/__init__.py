@@ -48,6 +48,7 @@ try:
     from .selectors import DEFAULT_CONFIG_PATH, SelectorConfigError, VendorSelectors, load_config
     from .watcher import CaptchaWatcher
     from .async_page_solver import AsyncCaptchaWatcher, AsyncPageSolver, solve_captcha_on_page_async
+    from .attach import solve_over_cdp
 except ModuleNotFoundError:
     CaptchaSolver = None
     solve_captcha = None
@@ -64,6 +65,7 @@ except ModuleNotFoundError:
     AsyncPageSolver = None
     AsyncCaptchaWatcher = None
     solve_captcha_on_page_async = None
+    solve_over_cdp = None
 
 __all__ = [
     # Solving a page
@@ -76,6 +78,7 @@ __all__ = [
     "AsyncPageSolver",
     "AsyncCaptchaWatcher",
     "solve_captcha_on_page_async",
+    "solve_over_cdp",
     # Solving an image
     "CaptchaSolver",
     "solve_captcha",
@@ -111,4 +114,4 @@ __all__ = [
     "PauseKind",
 ]
 
-__version__ = "5.3.0"
+__version__ = "5.4.0"

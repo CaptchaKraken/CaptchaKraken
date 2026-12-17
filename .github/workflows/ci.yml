@@ -182,7 +182,7 @@ jobs:
         run: |
           npx tsc --noEmit -p tsconfig.json
           npm run build
-      - name: Unit tests (get_pricing against both rate-card shapes)
+      - name: Unit tests (get_pricing, the solve_captcha child, registry and skill pins)
         run: npm test
       # The server is only useful if it SPEAKS MCP, and a package that compiles
       # but cannot complete a handshake would ship green. This starts the built

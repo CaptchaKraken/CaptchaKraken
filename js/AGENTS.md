@@ -52,6 +52,16 @@ await page.goto('https://www.google.com/recaptcha/api2/demo');
 await new CaptchaKrakenSolver().solve(page);   // detect → solve → click → verify
 ```
 
+A browser something else drives (an agent's, a remote service's) has no `page`
+to hand over. Attach to it over CDP instead; it needs `playwright-core`:
+
+```typescript
+import { solveOverCdp } from 'captchakraken';
+await solveOverCdp('http://127.0.0.1:9222', { urlContains: 'login' });
+```
+
+`npx captchakraken attach --cdp <url>` does the same from a shell.
+
 Any Playwright-compatible launcher works with no adapter (`playwright`,
 `patchright`, `camoufox-js`). Puppeteer needs one wrap:
 
