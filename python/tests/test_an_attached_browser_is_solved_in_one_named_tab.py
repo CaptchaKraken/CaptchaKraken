@@ -42,9 +42,10 @@ def test_a_url_contains_that_matches_two_tabs_asks_for_a_longer_one():
         pick_tab([Tab("https://a.test/1"), Tab("https://a.test/2")], "a.test")
 
 
-def test_a_browser_with_no_tabs_is_an_error_not_a_crash():
-    with pytest.raises(ValueError, match=r"Open tabs: none\."):
-        pick_tab([])
+@pytest.mark.parametrize("url_contains", [None, "login"])
+def test_a_browser_with_no_tabs_says_so_with_or_without_url_contains(url_contains):
+    with pytest.raises(ValueError, match=r"^The browser has no open tabs\.$"):
+        pick_tab([], url_contains)
 
 
 def _attach(*args: str) -> subprocess.CompletedProcess:
@@ -92,3 +93,49 @@ def test_a_process_the_solver_starts_cannot_print_ahead_of_the_answer(monkeypatc
     assert exited.value.code == 0
     assert json.loads(out) == {"solved": True, "url": "https://example.com/login", "verdicts": []}
     assert "a child's output" in err and "the solver's own log" in err
+
+
+def test_a_browser_whose_tab_cannot_be_picked_is_still_detached(monkeypatch):
+    """No real browser: a stand-in `playwright.sync_api` records the connection and the detach."""
+    import types
+
+    from captchakraken.attach import solve_over_cdp
+
+    seen = {"connected_to": None, "closed": 0}
+
+    class Browser:
+        contexts = [types.SimpleNamespace(pages=[Tab("https://a.test/"), Tab("https://b.test/")])]
+
+        def close(self):
+            seen["closed"] += 1
+
+    class Chromium:
+        def connect_over_cdp(self, endpoint):
+            seen["connected_to"] = endpoint
+            return Browser()
+
+    class Playwright:
+        chromium = Chromium()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    sync_api = types.ModuleType("playwright.sync_api")
+    sync_api.sync_playwright = Playwright
+    monkeypatch.setitem(sys.modules, "playwright", types.ModuleType("playwright"))
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", sync_api)
+
+    with pytest.raises(ValueError, match="2 tabs open"):
+        solve_over_cdp("http://127.0.0.1:9222")
+    assert seen == {"connected_to": "http://127.0.0.1:9222", "closed": 1}
+
+
+def test_without_playwright_attaching_says_how_to_install_it(monkeypatch):
+    from captchakraken.attach import solve_over_cdp
+
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", None)
+    with pytest.raises(ModuleNotFoundError, match=r'pip install "captchakraken\[attach\]"'):
+        solve_over_cdp("http://127.0.0.1:9222")

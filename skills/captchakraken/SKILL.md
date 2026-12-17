@@ -32,12 +32,14 @@ Add the MCP server. It provides the `solve_captcha` tool and the account tools.
 | Agent | Command |
 |---|---|
 | OpenClaw | `openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0` |
-| Hermes | `hermes mcp add captchakraken --command npx --args -y captchakraken-mcp@0.2.0` |
+| Hermes | `hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.0 --env npm_config_yes=true` |
 | Claude Code | `claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0` |
 
 OpenClaw names the tools `captchakraken__solve_captcha` and so on, and hides MCP tools in its `minimal`
-tool profile. With a running OpenClaw gateway, `openclaw mcp add` also needs `--no-probe`. In Hermes,
-`/reload mcp` loads the server into a session that is already running.
+tool profile. With a running OpenClaw gateway, `openclaw mcp add` also needs `--no-probe`. Hermes needs its
+MCP support installed (`pip install "hermes-agent[mcp]"`), and `/reload mcp` loads the server into a session
+that is already running. Its `--args` takes no dashed flag, which is why `npm_config_yes=true` stands in for
+`npx -y`.
 
 Then get a key, once:
 
@@ -56,8 +58,8 @@ and can take a few minutes.
 - **OpenClaw:** run `openclaw browser status`. It prints `cdpUrl`, or `cdpPort`, which means
   `http://127.0.0.1:<cdpPort>`. The default profile's port is 18800.
 - **Hermes:** the Chromium Hermes launches for itself has no CDP endpoint you can reach. Run
-  `/browser connect` to drive a Chrome on `http://127.0.0.1:9222` instead (or set `browser.cdp_url` in
-  `~/.hermes/config.yaml`, or `BROWSER_CDP_URL`), and pass that URL.
+  `/browser connect` to drive a Chrome on `http://127.0.0.1:9222` instead (or set Hermes's `browser.cdp_url`
+  setting, or `BROWSER_CDP_URL`), and pass that URL.
 - **A Chrome you start yourself:** `--remote-debugging-port=9222` with its own `--user-data-dir` (Chrome 136
   and later ignore the port on the default profile). The URL is `http://127.0.0.1:9222`.
 - **A remote browser service:** its `ws://` or `wss://` CDP URL.
@@ -87,8 +89,8 @@ npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --c
 ```
 
 It prints one line of JSON, `{"solved": true, "url": ..., "verdicts": [...]}` or
-`{"solved": false, "error": ...}`, and exits 0 when solved. `pip install "captchakraken[attach]"` gives
-the same `captchakraken attach` command in Python.
+`{"solved": false, "error": ...}`, and exits 0 when solved. `pip install "captchakraken[attach]==5.4.0"`
+gives the same `captchakraken attach` command in Python.
 
 ## Cost
 

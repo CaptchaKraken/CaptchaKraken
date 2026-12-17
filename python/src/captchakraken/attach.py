@@ -24,10 +24,12 @@ class AttachResult:
 
 def pick_tab(tabs: Sequence[Tab], url_contains: Optional[str] = None) -> Tab:
     """The one tab to solve in. Ambiguity is an error, never a guess: a click in the wrong tab is a click on someone's page."""
+    if not tabs:
+        raise ValueError("The browser has no open tabs.")
     candidates = list(tabs) if url_contains is None else [t for t in tabs if url_contains in t.url]
     if len(candidates) == 1:
         return candidates[0]
-    open_tabs = ", ".join(t.url for t in tabs) or "none"
+    open_tabs = ", ".join(t.url for t in tabs)
     if not candidates:
         raise ValueError(f'No open tab\'s URL contains "{url_contains}". Open tabs: {open_tabs}.')
     if url_contains is None:

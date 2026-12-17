@@ -771,7 +771,11 @@ came out ahead of the JSON answer.
 "remote `npx @latest` execution without clear reviewability", and a skill that
 names an unpinned package runs whatever was published last. Every `npx` line in
 `skills/captchakraken/SKILL.md` names the version this repository releases;
-`mcp/test/skill.test.mjs` fails when one drifts.
+`mcp/test/skill.test.mjs` fails when one drifts. It also keeps the skill installable
+in Hermes, whose installer scans every community skill and refuses a
+"dangerous" verdict even with `--force`: one mention of Hermes's own config-file
+path is a critical "persistence" finding, and it blocked this skill until it was
+reworded. Medium findings (a loopback URL, an `npx` line) are informational.
 
 **There is no n8n node, because n8n's own toolchain cannot ship one that drives
 a browser.** n8n 3.0 (November 2026) loads only verified community nodes by

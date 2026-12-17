@@ -31,9 +31,10 @@ interface CdpConnector {
 
 /** The one tab to solve in. Ambiguity is an error, never a guess: a click in the wrong tab is a click on someone's page. */
 export function pickTab<T extends AttachedTab>(tabs: T[], urlContains?: string): T {
+  if (tabs.length === 0) throw new Error('The browser has no open tabs.');
   const candidates = urlContains === undefined ? tabs : tabs.filter((tab) => tab.url().includes(urlContains));
   if (candidates.length === 1) return candidates[0];
-  const open = tabs.map((tab) => tab.url()).join(', ') || 'none';
+  const open = tabs.map((tab) => tab.url()).join(', ');
   if (candidates.length === 0) throw new Error(`No open tab's URL contains "${urlContains}". Open tabs: ${open}.`);
   throw new Error(urlContains === undefined
     ? `The browser has ${tabs.length} tabs open; pass part of the URL of the one to solve (urlContains, url_contains or --url-contains). Open tabs: ${open}.`

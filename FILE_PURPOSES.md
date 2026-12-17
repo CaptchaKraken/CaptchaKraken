@@ -223,6 +223,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-typed-answer-is-sent.test.ts` | A typed answer is sent: BotDetect's Validate beside the widget is pressed after typing, a host form's own Submit never is, and CyberSiara's self-checking modal is found and typed into with nothing pressed. |
 | `js/src/an-unchanged-board-keeps-its-hash.test.ts` | An unchanged board keeps its hash while a verdict toast comes and goes: the identity's photograph leaves every feedback selector out, and the model's photograph does not. |
 | `js/src/an-attached-browser-is-solved-in-one-named-tab.test.ts` | `pickTab` solves the only tab or the one `urlContains` names, and refuses with the list of open tabs when it cannot tell; `attach`'s flags. Twin of the Python test of the same name. |
+| `js/src/attach-prints-one-answer-and-always-detaches.test.ts` | What `attach`'s stdout promises: one JSON line whatever fails, the solver's log on stderr, the browser always detached, the install hint without `playwright-core`, and the bin's first-run setup kept off stdout. Uses a stand-in `playwright-core`, never a browser. |
 | `js/src/our-own-gesture-is-not-animation.test.ts` | The pointer leaves the board before it is judged, and a board that changed only under our hover is a still board. |
 | `js/src/puppeteer-adapter.test.ts` | The adapter's translation layer, pinned difference by difference. |
 | `js/src/fake-dom.test.ts` | The one locator-shaped fake DOM the driver tests share: nodes name the selectors they answer to, so no test carries its own CSS matcher. |
@@ -326,7 +327,7 @@ something every browser-driver install should pay for.
 | `mcp/test/pricing.test.mjs` | Run on the built output by `npm test`, like every file here: `get_pricing` against both rate-card shapes and a card with neither. |
 | `mcp/test/solve.test.mjs` | The solve child, with `node -e` as the solver: one JSON answer, a slow solve resumed rather than restarted, a dead or missing solver reported, and the pin held to `js/package.json`. |
 | `mcp/test/registry.test.mjs` | `server.json` names this package at this version, and `mcpName` names it back. |
-| `mcp/test/skill.test.mjs` | The skill's pinned `npx` versions are the ones this repository releases. |
+| `mcp/test/skill.test.mjs` | The skill's pinned versions are the ones this repository releases, and it stays installable in Hermes: no Hermes config path (its scanner blocks one as persistence) and no dashed value after `hermes mcp add --args`. |
 
 ## `skills/captchakraken/` — the agent skill
 
@@ -465,7 +466,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_browser_compat.py` | The Python driver's compatibility claim, checked against a real browser. |
 | `python/tests/test_the_async_driver_drives_a_real_async_page.py` | `AsyncPageSolver` against a real async Chromium: the duck-typed members, listeners, the caller's loop staying live, and cancellation. |
 | `python/tests/test_an_async_page_is_refused_at_the_door.py` | `PageSolver` refuses an async page with a `TypeError` that names `AsyncPageSolver`, before driving anything. |
-| `python/tests/test_an_attached_browser_is_solved_in_one_named_tab.py` | `pick_tab`'s rule, and that `captchakraken attach` prints exactly one JSON line even when the browser is not there. |
+| `python/tests/test_an_attached_browser_is_solved_in_one_named_tab.py` | `pick_tab`'s rule; `captchakraken attach` prints exactly one JSON line even when the browser is not there or a child process prints; the browser is detached even when no tab can be picked. |
 | `python/tests/test_humanizer.py` | Humanisation is an input device, not a realism dial: the mobile device never emits a mouse event. |
 | `python/tests/test_the_film_outlives_the_answer.py` | The film of an animated board accumulates across rounds and dies with the board, not with the answer. |
 | `python/tests/test_a_new_board_ends_the_film.py` | `_fresh_board()` drops the recorded answer, the animated verdict and the slice, so none of them cross onto the next board. |

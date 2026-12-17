@@ -29,8 +29,9 @@ test('a urlContains that matches two tabs asks for a longer one', () => {
   assert.throws(() => pickTab([tab('https://a.test/1'), tab('https://a.test/2')], 'a.test'), /2 tabs' URLs contain "a\.test"/);
 });
 
-test('a browser with no tabs is an error, not a crash', () => {
-  assert.throws(() => pickTab([]), /Open tabs: none\./);
+test('a browser with no tabs says so, with or without urlContains', () => {
+  assert.throws(() => pickTab([]), /^Error: The browser has no open tabs\.$/);
+  assert.throws(() => pickTab([], 'login'), /^Error: The browser has no open tabs\.$/);
 });
 
 test('attach reads --cdp and --url-contains', () => {
