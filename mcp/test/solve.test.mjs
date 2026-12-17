@@ -70,10 +70,14 @@ test('a second solve in a browser that is busy is refused, not started beside th
   const other = await solves.solve({ cdpUrl: request.cdpUrl, urlContains: 'checkout' }, 10);
   assert.equal(other.answer.solved, false);
   assert.match(other.answer.error, /already running in this browser \(url_contains "login"\)/);
+  // Another browser starts its own solve while the first is still running.
+  assert.equal((await solves.solve({ cdpUrl: 'http://127.0.0.1:9333' }, 10)).state, SolveState.RUNNING,
+    'another browser is not refused');
+  const deadline = Date.now() + 5_000;
+  while (readFileSync(starts, 'utf8').length < 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(readFileSync(starts, 'utf8'), 'xx', 'the busy browser got one solver, the other browser its own');
   assert.equal((await solves.solve(request, 5_000)).state, SolveState.DONE);
-  assert.equal(readFileSync(starts, 'utf8'), 'x', 'the busy browser got one solver');
-  assert.equal((await solves.solve({ cdpUrl: 'http://127.0.0.1:9333' }, 5_000)).state, SolveState.DONE,
-    'another browser is not held up');
+  assert.equal((await solves.solve({ cdpUrl: 'http://127.0.0.1:9333' }, 5_000)).state, SolveState.DONE);
 });
 
 test('on Windows the solver is npm run by this Node, not the npx shim spawn cannot start without a shell', () => {
