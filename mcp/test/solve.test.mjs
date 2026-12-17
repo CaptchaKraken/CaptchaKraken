@@ -1,6 +1,6 @@
 // solve_captcha's child process, with `node -e` standing in for `captchakraken attach`. Runs on the built output.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -25,6 +25,7 @@ test('the solver is told the endpoint and the tab', async () => {
 
 test('a slow solve answers RUNNING, and the same request resumes it instead of starting another', async () => {
   const starts = join(mkdtempSync(join(tmpdir(), 'ck-solve-')), 'starts');
+  writeFileSync(starts, ''); // read before either solver may have started
   const solves = fake(`require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
     setTimeout(() => console.log(JSON.stringify({ solved: true, url: 'u' })), 400);`);
   assert.deepEqual(await solves.solve(request, 20), { state: SolveState.RUNNING });
@@ -35,6 +36,7 @@ test('a slow solve answers RUNNING, and the same request resumes it instead of s
 
 test('an answer that lands between two calls is kept for the next one, then forgotten', async () => {
   const starts = join(mkdtempSync(join(tmpdir(), 'ck-solve-')), 'starts');
+  writeFileSync(starts, ''); // read before either solver may have started
   const solves = fake(`require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
     setTimeout(() => console.log(JSON.stringify({ solved: true, url: 'u' })), 100);`);
   assert.equal((await solves.solve(request, 10)).state, SolveState.RUNNING);
@@ -64,6 +66,7 @@ test('the solver it runs is the client released beside it', () => {
 
 test('a second solve in a browser that is busy is refused, not started beside the first', async () => {
   const starts = join(mkdtempSync(join(tmpdir(), 'ck-solve-')), 'starts');
+  writeFileSync(starts, ''); // read before either solver may have started
   const solves = fake(`require('fs').appendFileSync(${JSON.stringify(starts)}, 'x');
     setTimeout(() => console.log(JSON.stringify({ solved: true, url: 'u' })), 300);`);
   assert.equal((await solves.solve(request, 10)).state, SolveState.RUNNING);
