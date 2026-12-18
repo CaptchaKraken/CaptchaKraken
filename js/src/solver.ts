@@ -696,6 +696,28 @@ export class CaptchaKrakenSolver {
     let pendingRetryMode: RetryMode | null = null;
     let hasInteracted = false;
 
+    // Whether the vendor has taken an answer, and the widget still up if it has not. Asked before every round and
+    // once after the last: a round that failed says nothing about the board, and the last one has no next round to read it.
+    const answerTaken = async (): Promise<{ taken: boolean; widget: Widget | null }> => {
+      const said = await this.vendorVerdict();
+      if (said === Verdict.ACCEPTED) {
+        console.log('[verdict] the vendor accepted the answer; finishing.');
+        return { taken: true, widget: null };
+      }
+      if (said === Verdict.BLOCKED) throw blocked('its server answered 429');
+      if (hasInteracted && await this.isCaptchaSolved(page)) {
+        console.log('Vendor reports solved; returning without another detect pass.');
+        return { taken: true, widget: null };
+      }
+      const widget = await this.ph(Phase.DETECT, () => this.detectCaptcha(page));
+      // A widget that vanished right after the vendor refused the answer was not solved.
+      if (!widget && hasInteracted && verdicts.decisive() !== Verdict.REJECTED) {
+        console.log('No supported captcha found (post-interaction); considering solved.');
+        return { taken: true, widget: null };
+      }
+      return { taken: false, widget };
+    };
+
     for (let attempt = 1; attempt <= maxSolveLoops; attempt++) {
       const budgetMs = overallSolveTimeoutMs + this.videoBudgetMs;
       this.solveDeadlineAt = start + budgetMs;
@@ -703,24 +725,10 @@ export class CaptchaKrakenSolver {
         throw new Error(`Captcha solve timed out after ${budgetMs}ms (attempt ${attempt}/${maxSolveLoops})`
           + (this.videoBudgetMs ? `, including ${this.videoBudgetMs}ms granted for recording an animated challenge` : '') + '.');
       }
-      const said = await this.vendorVerdict();
-      if (said === Verdict.ACCEPTED) {
-        console.log('[verdict] the vendor accepted the answer; finishing.');
-        return done();
-      }
-      if (said === Verdict.BLOCKED) throw blocked('its server answered 429');
-      if (hasInteracted && await this.isCaptchaSolved(page)) {
-        console.log('Vendor reports solved; returning without another detect pass.');
-        return done();
-      }
-
-      let widget = await this.ph(Phase.DETECT, () => this.detectCaptcha(page));
+      const state = await answerTaken();
+      if (state.taken) return done();
+      let widget = state.widget;
       if (!widget) {
-        // A widget that vanished right after the vendor refused the answer was not solved.
-        if (hasInteracted && verdicts.decisive() !== Verdict.REJECTED) {
-          console.log('No supported captcha found (post-interaction); considering solved.');
-          return done();
-        }
         const waitedFrom = Date.now();
         widget = await this.ph(Phase.DETECT, () => this.awaitWidget(page, detectionTimeoutMs));
         // The budget is for solving; the page drawing its widget is not charged to it.
@@ -859,6 +867,7 @@ export class CaptchaKrakenSolver {
       }
     }
 
+    if ((await answerTaken()).taken) return done();
     const last = lastFailure as { message: string; unsupported: boolean } | null;
     const usage = ` Total usage: ${JSON.stringify(aggregateTokenUsage(cumulativeTokenUsage))}`;
     if (last?.unsupported) throw new Error(`${last.message} (after ${maxSolveLoops} solve loops).${usage}`);

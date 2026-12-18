@@ -26,10 +26,19 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ### Fixed
 
+- **The Python package installs in a fresh environment again.** It pinned
+  `av==18.1.0`, which was withdrawn from PyPI, so a resolver that honours
+  withdrawn releases could not install it. The pin is now `av==18.1.1`.
 - **Cancelling an `AsyncPageSolver` solve stops it at once.** The driver's
   handling of failed page calls swallowed the cancellation, so a cancelled
   solve could go on polling for up to 13 seconds, and the solver's next solve
   waited for it.
+- **A solve the vendor accepted during the last loop is reported solved.** A
+  slow vendor closes its widget seconds after the answer. When that happened
+  inside the final solve loop, both drivers reported "still detected after 6
+  solve loops" without looking at the page again. A paged puzzle, which spends
+  most of its loops walking to the matching screen, was the one that lost
+  solves this way.
 
 ## [5.3.0] - 2026-12-11
 
