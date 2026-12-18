@@ -58,10 +58,11 @@ dependencies = [
   # release whose Requires-Python (>=3.11) covers the floor; 1.18 needs 3.12.
   "scipy==1.17.1",
   # Decodes the first frame of a video passed to `solve` (.mp4, .avi, .webm).
-  # 18.1.0 is the newest release whose wheels (cp311-abi3) install on the
+  # 18.1.1 is the newest release whose wheels (cp311-abi3) install on the
   # 3.11 floor; 19.x declares `Requires-Python >=3.12`. It has no runtime
-  # dependencies, so it does not constrain numpy.
-  "av==18.1.0",
+  # dependencies, so it does not constrain numpy. 18.1.0 was withdrawn from
+  # PyPI, and a resolver that honours that cannot install a pin on it.
+  "av==18.1.1",
   "requests==2.34.2",
   "python-dotenv==1.2.3",
   # The mouse and the keyboard: human paths (on `cursory`, which it installs)
