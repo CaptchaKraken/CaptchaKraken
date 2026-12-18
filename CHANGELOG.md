@@ -24,6 +24,13 @@ semantic versioning; v2 is a major, **breaking** release.
   when to call `solve_captcha` and where each agent's browser endpoint comes
   from.
 
+### Fixed
+
+- **Cancelling an `AsyncPageSolver` solve stops it at once.** The driver's
+  handling of failed page calls swallowed the cancellation, so a cancelled
+  solve could go on polling for up to 13 seconds, and the solver's next solve
+  waited for it.
+
 ## [5.3.0] - 2026-12-11
 
 ### Added
