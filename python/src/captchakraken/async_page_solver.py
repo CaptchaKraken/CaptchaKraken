@@ -39,8 +39,12 @@ _ASYNC_PROBES = ("evaluate", "click", "move", "press", "bounding_box", "screensh
 _PASSTHROUGH = (str, bytes, bytearray, int, float, bool, type(None), dict)
 
 
-class SolveCancelled(RuntimeError):
-    """Raised on the worker thread when the task awaiting the solve was cancelled."""
+class SolveCancelled(BaseException):
+    """Raised on the worker thread when the task awaiting the solve was cancelled.
+
+    Not an `Exception`, as with `asyncio.CancelledError`: the driver treats a failed page call as a page that moved
+    and looks again, and as an `Exception` this was swallowed there, so a cancelled solve polled on to a timeout.
+    """
 
 
 def is_async_page(page: Any) -> bool:
