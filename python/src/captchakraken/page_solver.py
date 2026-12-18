@@ -2952,6 +2952,27 @@ class PageSolver:
             if in_transition:
                 _delay(cfg.stale_element_backoff_ms)
 
+        def answer_taken() -> Tuple[bool, Optional[Widget]]:
+            """Whether the vendor has taken an answer, and the widget still up if it has not. Asked before every
+            round and once after the last: a round that failed says nothing about the board, and the last one
+            has no next round to read it."""
+            said = self._vendor_verdict()
+            if said == Verdict.ACCEPTED:
+                _log("[verdict] the vendor accepted the answer; finishing.")
+                return True, None
+            if said == Verdict.BLOCKED:
+                raise blocked("its server answered 429")
+            if has_interacted and self.is_captcha_solved(page):
+                _log("captcha reports solved; finishing.")
+                return True, None
+            with self._phase(Phase.DETECT):
+                widget = self.detect_captcha(page)
+            # A widget that vanished right after the vendor refused the answer was not solved.
+            if not widget and has_interacted and verdicts.decisive() != Verdict.REJECTED:
+                _log("no supported captcha remains after interaction; considering solved.")
+                return True, None
+            return False, widget
+
         for attempt in range(1, cfg.max_solve_loops + 1):
             # A round that failed arms the second look only while its board is still up. A board the vendor has
             # replaced (`_fresh_board` clears `_acted_on_board`) has failed nothing yet, and arming it anyway
@@ -2967,23 +2988,10 @@ class PageSolver:
                 raise CaptchaSolveError(
                     f"captcha solve timed out after {deadline - start:.0f}ms (attempt {attempt}/{cfg.max_solve_loops})"
                     + (f", including {granted:.0f}ms granted for recording an animated challenge" if granted > 0 else ""))
-            said = self._vendor_verdict()
-            if said == Verdict.ACCEPTED:
-                _log("[verdict] the vendor accepted the answer; finishing.")
+            taken, widget = answer_taken()
+            if taken:
                 return done()
-            if said == Verdict.BLOCKED:
-                raise blocked("its server answered 429")
-            if has_interacted and self.is_captcha_solved(page):
-                _log("captcha reports solved; finishing.")
-                return done()
-
-            with self._phase(Phase.DETECT):
-                widget = self.detect_captcha(page)
             if not widget:
-                # A widget that vanished right after the vendor refused the answer was not solved.
-                if has_interacted and verdicts.decisive() != Verdict.REJECTED:
-                    _log("no supported captcha remains after interaction; considering solved.")
-                    return done()
                 widget, waited = self._await_widget(page)
                 # The budget is for solving; the page drawing its widget is not charged to it.
                 start += waited
@@ -3112,6 +3120,8 @@ class PageSolver:
             else:
                 last_failure = None
 
+        if answer_taken()[0]:
+            return done()
         if isinstance(last_failure, UnsupportedChallengeError):
             raise UnsupportedChallengeError(f"{last_failure} (after {cfg.max_solve_loops} solve loops)")
         raise CaptchaSolveError(f"captcha still detected after {cfg.max_solve_loops} solve loops"

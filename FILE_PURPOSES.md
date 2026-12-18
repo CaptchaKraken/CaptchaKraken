@@ -243,6 +243,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-hold-is-held-until-the-widget-completes.test.ts` | A press-and-hold is one press kept down until the widget completes, and the button is released even when the completion check fails. |
 | `js/src/one-prompt-answers-every-puzzle.test.ts` | Prompt generation 3's driver half: a `refresh` answer presses the vendor's own control, else the model's point, else ends the round; a second refresh is not a repeated answer; the press-and-hold widget is detected. |
 | `js/src/a-board-that-will-not-film-may-already-be-solved.test.ts` | A recording that caught nothing is a widget that would not screenshot — usually one closing on an accepted answer — so the loop asks before it gives up. |
+| `js/src/the-last-round-is-read-before-giving-up.test.ts` | A widget that closed during the last solve loop was accepted: the loop looks once more after its last round, where every earlier round is read by the round after it. |
 | `js/src/a-missing-prompt-is-not-a-reason-to-wait.test.ts` | A readiness gate must not block on an element that is not there — a board with no `.prompt-text` paid the whole timeout, silently, per board. |
 | `js/src/geetest-accept-is-a-signal.test.ts` | GeeTest's accepted state is a banner inside the still-open panel, not a token and not an absence — reading it saves an inference per solve. |
 | `js/src/hosted-default.test.ts` | Against our own endpoint the client asks for the hosted-only model by its routing alias; against anyone else's it asks for the downloadable default. |
@@ -421,6 +422,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_every_captcha_is_asked_the_same_prompt.py` | Every captcha is asked one fixed prompt with its board after it; a video's elements keep one number across frames; an element number is read from what lies under each point. |
 | `python/tests/test_a_blank_board_is_not_photographed.py` | The load gate in front of every inference screenshot, and the fences that stop it stalling a legitimately sparse puzzle. |
 | `python/tests/test_a_board_that_will_not_film_may_already_be_solved.py` | A burst that caught no frame is not a verdict about the board; it must not discard a board the vendor already took. |
+| `python/tests/test_the_last_round_is_read_before_giving_up.py` | A widget that closed during the last solve loop was accepted: the loop looks once more after its last round. The Python twin of the TypeScript test of the same name. |
 | `python/tests/test_a_video_generation_sends_the_clip.py` | A model on a video prompt generation is sent the clip as one video and answers with a time; an older model still gets numbered keyframes. |
 | `python/tests/test_a_board_that_never_repeats_is_animated.py` | A continuous animation never repeats and never settles; the burst calls it animated rather than a still. |
 | `python/tests/test_a_capture_never_clips_the_page.py` | Every capture is one unclipped viewport screenshot cropped locally, at the page's device pixel ratio, scrolled into view once rather than per shot. |
