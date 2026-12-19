@@ -5,23 +5,27 @@
 <h1 align="center">captchakraken-mcp</h1>
 
 <p align="center">
-  <b>The CaptchaKraken account, driven from an MCP client.</b>
+  <b>CaptchaKraken for agents: solve the captcha in the browser you are driving, and manage the account.</b>
 </p>
 
-It signs you in through GitHub, mints and revokes API keys for the solving
-endpoint, and reads back what you have spent.
-
-**It does not solve captchas.** The key it mints is what does that, against the
-OpenAI-compatible endpoint at `api.captchakraken.com/v1`.
+It solves the captcha in a browser your agent is already driving, signs you in
+through GitHub, mints and revokes API keys for the solving endpoint, and reads
+back what you have spent.
 
 ```bash
-claude mcp add captchakraken -- npx -y captchakraken-mcp
+claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0
+openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0
+hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.0 --env npm_config_yes=true
 ```
+
+The [CaptchaKraken skill](../skills/captchakraken/SKILL.md) teaches an agent when
+to call it and how to find its browser's endpoint.
 
 ## Tools
 
 | Tool | What it does |
 | --- | --- |
+| `solve_captcha` | Attaches to a running Chromium over CDP, solves the captcha in one of its tabs, and detaches. |
 | `sign_in` | Prints a code and a link; the human approves in a browser. Creates the account if it does not exist, with trial credits and a first key. |
 | `sign_out` | Revokes this client's token on the server and deletes it from disk. |
 | `get_account` | Who is signed in, the balance, and the base URL to point a solver at. |
@@ -33,6 +37,29 @@ claude mcp add captchakraken -- npx -y captchakraken-mcp
 | `get_topup_link` | A Stripe URL for the human to open. Charges nothing. |
 | `get_pricing` | The rate card, and how many responses a captcha typically takes. |
 | `get_models` | The lineup, so an agent can decide whether to self-host instead. |
+
+## Solving
+
+`solve_captcha` takes the browser's DevTools endpoint, `cdp_url`, and, when
+more than one tab is open, `url_contains`: part of the URL of the tab with the
+captcha. It attaches, solves, and detaches, leaving the browser and the tab open
+with nothing cleared, so the agent carries on from the solved page. One browser
+runs one solve at a time; a second request while one runs is refused.
+
+- `http://127.0.0.1:9222` for a Chrome started with `--remote-debugging-port=9222`
+  and its own `--user-data-dir`.
+- OpenClaw: the `cdpUrl` that `openclaw browser status` prints, or
+  `http://127.0.0.1:<cdpPort>` when it prints only a port.
+- Hermes: the Chrome `/browser connect` drives, or `browser.cdp_url`. The
+  Chromium Hermes launches for itself has no endpoint to attach to.
+- A remote browser service: its `ws://` or `wss://` URL.
+
+The solve runs as a separate process, `captchakraken attach` from the
+[`captchakraken`](https://www.npmjs.com/package/captchakraken) client at the
+version this server pins, fetched by `npx` on first use. That client's engine
+needs Python 3.11 or newer. The first solve installs it and can outlast an MCP
+client's timeout, so a solve still going after 25 seconds answers that it is
+running, and **calling the tool again with the same arguments resumes it**.
 
 ## Signing in
 
@@ -69,8 +96,9 @@ scraper could mint its own replacements faster than anyone could revoke them,
 and the balance would stop being a bound on the damage. Either can be revoked
 from the dashboard.
 
-Nothing here can spend money. `get_topup_link` returns a URL; a person clicks
-it, on a page Stripe hosts. There is no tool that charges a card.
+Nothing here charges a card. `get_topup_link` returns a URL; a person clicks
+it, on a page Stripe hosts. `solve_captcha` spends credits already bought, as
+any use of a key does.
 
 ## Where the credentials live
 

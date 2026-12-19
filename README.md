@@ -126,12 +126,28 @@ with sync_playwright() as p:
 
 ```python
 from playwright.async_api import async_playwright
-from captchakraken import AsyncPageSolver  # next release; on dev now
+from captchakraken import AsyncPageSolver
 async with async_playwright() as p:
     page = await (await p.chromium.launch()).new_page()
     await page.goto("https://www.google.com/recaptcha/api2/demo")
     print((await AsyncPageSolver().solve(page)).is_solved)
 ```
+
+### In an AI agent
+
+OpenClaw, Hermes, Claude Code or any agent that drives a Chromium can hand CaptchaKraken that browser: it attaches over CDP, solves the captcha in the tab, and detaches, leaving the agent on the solved page. Add the MCP server and the agent gets a `solve_captcha` tool:
+
+```bash
+openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0
+```
+
+Or run the same solve from a shell:
+
+```bash
+npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222
+```
+
+The [skill](./skills/captchakraken/SKILL.md) has the setup for each agent; install it with `openclaw skills install ./skills/captchakraken` from a clone, or `hermes skills install CaptchaKraken/CaptchaKraken/skills/captchakraken`. In code, `solveOverCdp(cdpUrl)` (TypeScript, with `npm install playwright-core`) and `solve_over_cdp(cdp_url)` (Python, with `pip install "captchakraken[attach]"`) do the same.
 
 Browser frameworks, mobile and touch input, custom selectors and the CLI: [docs/usage.md](./docs/usage.md). Everything else: [docs/](./docs/README.md) and [AGENTS.md](./AGENTS.md).
 

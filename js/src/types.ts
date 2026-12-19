@@ -135,7 +135,10 @@ export interface CaptchaKrakenConfig {
   speculativeBurstEnabled?: boolean;
   /** Extra wall clock granted once when a solve escalates to a recording. Default 8000. */
   videoExtraInferenceMs?: number;
-  /** After a submit, how long to wait for the frame to change. Default 4000. */
+  /**
+   * After a submit, how long to wait for the frame to change. Also the longest a solve loop waits, past its outcome
+   * window, for the page's server to answer what the answer made it ask. Default 4000.
+   */
   postSubmitChangeTimeoutMs?: number;
   /** Per-call timeout for element screenshots. Default 8000. */
   elementScreenshotTimeoutMs?: number;

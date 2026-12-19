@@ -37,10 +37,10 @@ download, no server.
 
 ### Fastest way (no environment variables)
 
-Add the account MCP server, then call two tools:
+Add the MCP server, then call two tools:
 
 ```bash
-claude mcp add captchakraken -- npx -y captchakraken-mcp
+claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0
 ```
 
 1. Call `sign_in`. It prints a link and a code. A human opens the link and
@@ -233,14 +233,15 @@ the hosted API it should show `api.captchakraken.com` and `local: false`.
 
 ---
 
-## Account MCP tools
+## MCP tools
 
-Installed by the one command in §2A. They manage the **account** — none of them
-solves a captcha, and none of them applies to a self-hosted server, which has no
+Installed by the one command in §2A. `solve_captcha` solves; the rest manage the
+**account**, and none of those applies to a self-hosted server, which has no
 account. What each one is for:
 
 | Tool | Reach for it to |
 |---|---|
+| `solve_captcha` | Solve the captcha in a browser you are already driving: see "Solving in a browser you do not script" below |
 | `sign_in` | Connect a GitHub account, or resume a sign-in already in progress. Nothing else works until this has |
 | `sign_out` | Disconnect this client. Keys already minted keep solving |
 | `get_account` | Learn who is signed in and which base URL to point a solving client at |
@@ -252,6 +253,29 @@ account. What each one is for:
 | `revoke_api_key` | Kill a key that leaked, or one a finished job no longer needs |
 | `get_topup_link` | Hand a human a link to add credits. It charges nothing by itself |
 | `get_models` | Decide whether to pay per solve or self-host, by seeing which weights are downloadable |
+
+### Solving in a browser you do not script
+
+An agent framework (OpenClaw, Hermes, a remote browser service) drives the
+browser, so there is no `page` object to hand the solver. Attach to the browser
+over CDP instead: it solves the captcha in one tab and detaches, leaving the
+browser and the tab open with nothing cleared.
+
+| From | Call |
+|---|---|
+| An MCP client | `solve_captcha` with `cdp_url`, plus `url_contains` when several tabs are open |
+| A shell | `npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
+| TypeScript | `solveOverCdp(cdpUrl, { urlContains })`, with `playwright-core` installed |
+| Python | `solve_over_cdp(cdp_url, url_contains)`, after `pip install "captchakraken[attach]"` |
+
+`cdp_url` is `http://127.0.0.1:9222` for a Chrome started with
+`--remote-debugging-port=9222` and its own `--user-data-dir`, the `cdpUrl` that
+`openclaw browser status` prints (or `http://127.0.0.1:<cdpPort>` when it prints
+only a port), Hermes's `browser.cdp_url`, or a
+remote service's `ws://` URL. Only Chromium-based browsers speak CDP. The command
+prints one JSON line and exits 0 when solved, 1 when not, 3 when the API refused.
+Several open tabs and no `url_contains` is an error listing them, never a guess.
+The [skill](./skills/captchakraken/SKILL.md) carries the per-agent setup.
 
 ---
 

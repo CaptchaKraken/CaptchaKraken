@@ -393,6 +393,8 @@ class PageSolverConfig:
     animated_challenge_after_ms: int = 4_500
     animated_motion_streak: int = 5
     settle_diff_threshold: float = 0.01
+    # After a submit, how long to wait for the frame to change. Also the longest a solve loop waits, past its
+    # outcome window, for the page's server to answer what the answer made it ask.
     post_submit_change_timeout_ms: int = 4_000
     video_solve_enabled: bool = True
     animated_probe_enabled: bool = True
@@ -799,6 +801,10 @@ class PageSolver:
         return bool(retry_mode or self._known_animated
                     or (self.config.video_solve_enabled and self._animated_probe_armed)
                     or (pointer and target.avoid_refused))
+
+    def _begin_answer(self) -> None:
+        if self._verdicts is not None:
+            self._verdicts.begin_answer()
 
     def _board_stayed_silent(self) -> bool:
         log = self._verdicts
@@ -2630,6 +2636,7 @@ class PageSolver:
                 _delay(500)
                 continue
             clicked_this_round: List[int] = []
+            self._begin_answer()
             for bbox in self._press_order(bboxes, element_box, Vendor.RECAPTCHA):
                 cell = self._bbox_to_cell(bbox, session.grid_boxes, session.screenshot_w, session.screenshot_h)
                 if cell is not None and cell in clicked_this_round:
@@ -2676,6 +2683,7 @@ class PageSolver:
         scope = frame or widget.at
 
         if role == FrameRole.CHECKBOX:
+            self._begin_answer()
             self._click_checkbox(page, widget, frame)
             return True, []
 
@@ -2802,6 +2810,7 @@ class PageSolver:
             if not is_animated:
                 self._keep_pointer_screen(shot, puzzle_source, actions)
             _log(f"executing {len(actions)} action(s)")
+            self._begin_answer()
 
             for raw_action in actions:
                 self._check_deadline("action execution")
@@ -2952,6 +2961,27 @@ class PageSolver:
             if in_transition:
                 _delay(cfg.stale_element_backoff_ms)
 
+        def answer_taken() -> Tuple[bool, Optional[Widget]]:
+            """Whether the vendor has taken an answer, and the widget still up if it has not. Asked before every
+            round and once after the last: a round that failed says nothing about the board, and the last one
+            has no next round to read it."""
+            said = self._vendor_verdict()
+            if said == Verdict.ACCEPTED:
+                _log("[verdict] the vendor accepted the answer; finishing.")
+                return True, None
+            if said == Verdict.BLOCKED:
+                raise blocked("its server answered 429")
+            if has_interacted and self.is_captcha_solved(page):
+                _log("captcha reports solved; finishing.")
+                return True, None
+            with self._phase(Phase.DETECT):
+                widget = self.detect_captcha(page)
+            # A widget that vanished right after the vendor refused the answer was not solved.
+            if not widget and has_interacted and verdicts.decisive() != Verdict.REJECTED:
+                _log("no supported captcha remains after interaction; considering solved.")
+                return True, None
+            return False, widget
+
         for attempt in range(1, cfg.max_solve_loops + 1):
             # A round that failed arms the second look only while its board is still up. A board the vendor has
             # replaced (`_fresh_board` clears `_acted_on_board`) has failed nothing yet, and arming it anyway
@@ -2967,23 +2997,10 @@ class PageSolver:
                 raise CaptchaSolveError(
                     f"captcha solve timed out after {deadline - start:.0f}ms (attempt {attempt}/{cfg.max_solve_loops})"
                     + (f", including {granted:.0f}ms granted for recording an animated challenge" if granted > 0 else ""))
-            said = self._vendor_verdict()
-            if said == Verdict.ACCEPTED:
-                _log("[verdict] the vendor accepted the answer; finishing.")
+            taken, widget = answer_taken()
+            if taken:
                 return done()
-            if said == Verdict.BLOCKED:
-                raise blocked("its server answered 429")
-            if has_interacted and self.is_captcha_solved(page):
-                _log("captcha reports solved; finishing.")
-                return done()
-
-            with self._phase(Phase.DETECT):
-                widget = self.detect_captcha(page)
             if not widget:
-                # A widget that vanished right after the vendor refused the answer was not solved.
-                if has_interacted and verdicts.decisive() != Verdict.REJECTED:
-                    _log("no supported captcha remains after interaction; considering solved.")
-                    return done()
                 widget, waited = self._await_widget(page)
                 # The budget is for solving; the page drawing its widget is not charged to it.
                 start += waited
@@ -3045,15 +3062,24 @@ class PageSolver:
             # sleep it replaced observed nothing and cost 1200-1500ms per finished round. A round that performed
             # nothing gave the page nothing to react to, so it looks once and goes on: waiting there cost every
             # refused or repeated answer the full window.
+            #
+            # A request the page sent after the answer began, and that nothing has answered, is the judgement still
+            # on its way. The window does not close on it: the round holds until it is answered, for no longer than
+            # `post_submit_change_timeout_ms`, and an answer that lands as the window closes or later gets a window
+            # of its own, because the widget has only now heard it. Starting the next round instead re-pressed a
+            # selection the vendor was still judging, which unselects it.
             window_ms = cfg.post_solve_outcome_timeout_ms if did_interact else 0
             deadline = _now() + window_ms
+            ceiling = deadline + cfg.post_submit_change_timeout_ms
+            held = False
             t0 = time.perf_counter()
             solved = False
             said = None
             widget_gone = 0
             looked = False
-            while not looked or _now() < deadline:
+            while not looked or held or _now() < deadline:
                 looked = True
+                was_unanswered = did_interact and verdicts.awaiting_reply
                 said = self._vendor_verdict() or said
                 if said in (Verdict.ACCEPTED, Verdict.BLOCKED):
                     solved = said == Verdict.ACCEPTED
@@ -3069,6 +3095,13 @@ class PageSolver:
                     self._fresh_board()
                     break
                 _delay(cfg.post_solve_outcome_poll_ms)
+                # Asked again here, not only before the look: a look takes long enough for the page to send its
+                # request, or to get its answer, while it runs.
+                unanswered = did_interact and verdicts.awaiting_reply
+                if (held or was_unanswered) and not unanswered and deadline <= _now() < ceiling:
+                    deadline, held = _now() + window_ms, False
+                else:
+                    held = unanswered and deadline <= _now() < ceiling
             verdict_ms = (time.perf_counter() - t0) * 1000.0
             if self._budget is not None:
                 self._budget.add(Phase.AWAIT_VERDICT if did_interact else Phase.POST_SUBMIT_DELAY, verdict_ms)
@@ -3112,6 +3145,8 @@ class PageSolver:
             else:
                 last_failure = None
 
+        if answer_taken()[0]:
+            return done()
         if isinstance(last_failure, UnsupportedChallengeError):
             raise UnsupportedChallengeError(f"{last_failure} (after {cfg.max_solve_loops} solve loops)")
         raise CaptchaSolveError(f"captcha still detected after {cfg.max_solve_loops} solve loops"

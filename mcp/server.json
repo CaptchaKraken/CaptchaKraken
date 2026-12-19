@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.CaptchaKraken/captchakraken",
+  "title": "CaptchaKraken",
+  "description": "Solve the captcha in a browser your agent is already driving, and manage the account it bills.",
+  "repository": {
+    "url": "https://github.com/CaptchaKraken/CaptchaKraken",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "websiteUrl": "https://captchakraken.com",
+  "version": "0.2.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "captchakraken-mcp",
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

@@ -75,8 +75,20 @@ export interface PlaywrightResponse {
   url(): string;
   status(): number;
   text(): Promise<string>;
-  request?(): { resourceType?(): string };
+  request?(): PlaywrightRequest;
   headers?(): Record<string, string>;
+}
+
+/** A network request as Playwright and Puppeteer both shape it. */
+export interface PlaywrightRequest {
+  resourceType?(): string;
+}
+
+/** The page's network events the driver hears: a response, and a request as it is sent or as it fails. */
+export interface PageNetworkEvents {
+  response: PlaywrightResponse;
+  request: PlaywrightRequest;
+  requestfailed: PlaywrightRequest;
 }
 
 /**
@@ -126,9 +138,9 @@ export interface PlaywrightPage extends PlaywrightScope {
   isClosed?(): boolean;
 
   /** Optional: where the vendor's own verdict is read. Without it every round is judged by the DOM. */
-  on?(event: 'response', listener: (response: PlaywrightResponse) => void): unknown;
+  on?<E extends keyof PageNetworkEvents>(event: E, listener: (heard: PageNetworkEvents[E]) => void): unknown;
 
-  off?(event: 'response', listener: (response: PlaywrightResponse) => void): unknown;
+  off?<E extends keyof PageNetworkEvents>(event: E, listener: (heard: PageNetworkEvents[E]) => void): unknown;
 
   /** Optional: its hostname names the site on hosted requests. */
   url?(): string;

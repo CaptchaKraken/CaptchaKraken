@@ -1,7 +1,8 @@
 {
   "name": "captchakraken-mcp",
-  "version": "0.1.4",
-  "description": "MCP server for the CaptchaKraken account: sign in with GitHub, mint and revoke API keys for the captcha-solving endpoint, and read your usage and balance. Writes the key to disk so the solver needs no environment variables.",
+  "version": "0.2.0",
+  "mcpName": "io.github.CaptchaKraken/captchakraken",
+  "description": "MCP server for CaptchaKraken: solve the captcha in a browser your agent is already driving, sign in with GitHub, mint and revoke API keys, and read your usage and balance. Writes the key to disk so the solver needs no environment variables.",
   "type": "module",
   "author": "Jake Writer",
   "license": "LGPL-3.0-only",

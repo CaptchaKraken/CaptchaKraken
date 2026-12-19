@@ -23,13 +23,14 @@ credentials file, a pidfile and a server log).
 
 ## How it fits together
 
-Three published artifacts come out of one repo:
+Three published packages come out of one repo, plus a skill for agent hubs:
 
 | Artifact | Registry | Source | Ships |
 |---|---|---|---|
 | **captchakraken** | npm | `js/` | The browser driver, plus a copy of the Python engine |
 | **captchakraken** | PyPI | `python/` | The engine, the page driver and the CLI |
-| **captchakraken-mcp** | npm | `mcp/` | Account sign-in and API-key management |
+| **captchakraken-mcp** | npm, MCP Registry | `mcp/` | `solve_captcha` for agents, plus account sign-in and API-key management |
+| **captchakraken** skill | ClawHub, Hermes | `skills/captchakraken/` | When an agent should call `solve_captcha`, and how each agent finds its browser's endpoint |
 
 The flow of one solve, whichever port you start from:
 
@@ -188,10 +189,12 @@ answers with a frame number the driver then waits for on screen.
 | `js/src/solver.ts` | `CaptchaKrakenSolver`: the driver. Finds the widget, screenshots it, asks the engine for a plan, performs it, decides whether the vendor accepted, and goes round again if not; it tries the pointer's other complete plans before refreshing the board. |
 | `js/src/kinds.ts` | Every closed set of names the driver uses — vendors, action kinds, verdicts, phases, error codes — as `as const` objects mirrored one-for-one in `kinds.py`. |
 | `js/src/selectors.ts` | Loads `captchakraken.config.json` (the repository root's in a checkout, else the bundled engine's copy) into the typed table keyed by vendor (`SELECTORS`), lays a caller's own config over it, validates it with errors that name the key, and derives the detection probes and control lists. |
-| `js/src/verdicts.ts` | The vendor's own answer to each submitted round, read off the page's network: which answer-check endpoints are readable, how each vendor words accept, reject, a new board and a refusal to serve, and the per-solve log the driver reads them from. Mirrored in `verdicts.py`. |
+| `js/src/verdicts.ts` | The vendor's own answer to each submitted round, read off the page's network: which answer-check endpoints are readable, how each vendor words accept, reject, a new board and a refusal to serve, the per-solve log the driver reads them from, and whether the page is still waiting for an answer to what the driver did. Mirrored in `verdicts.py`. |
 | `js/src/types.ts` | `SolveResult`, `CliResponse` and its pointer fallback plans, the per-step lifecycle event, and the whole configuration surface with a doc comment per knob. |
 | `js/src/watcher.ts` | `watchPage()`: a background poller that solves captchas as they appear and hands back a `stop()`. Injects nothing into the page. |
 | `js/src/cli-invocation.ts` | How a solve request is handed to the bundled Python CLI: the argv, the environment the bearer token travels in, and the redaction applied to anything printed. |
+| `js/src/attach.ts` | `solveOverCdp`: attach to a running Chromium over CDP, solve in the one tab `pickTab` names, and detach. `playwright-core` is an optional peer, loaded only here. |
+| `js/src/attach-cli.ts` | `captchakraken attach`, which `bin/captchakraken.js` runs in the driver rather than the engine: parses the flags, keeps the solver's log off stdout, and prints one JSON line with Python's exit codes. |
 | `js/src/python-command.ts` | Which interpreter runs that CLI: an explicit override, else the venv beside it, else `python3`, else `python`. |
 | `js/src/errors.ts` | `CaptchaKrakenAPIError` and its stable `code` values, reconstructed on this side of the Python subprocess boundary. |
 | `js/src/limits.ts` | The round and billing ceilings that must agree with the hosted gateway, stated once. |
@@ -219,6 +222,8 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-board-with-no-answer-is-skipped.test.ts` | A board the model has no answer for presses Skip for a new one, instead of being re-asked until the loop cap; an unread text captcha is never submitted empty. |
 | `js/src/a-typed-answer-is-sent.test.ts` | A typed answer is sent: BotDetect's Validate beside the widget is pressed after typing, a host form's own Submit never is, and CyberSiara's self-checking modal is found and typed into with nothing pressed. |
 | `js/src/an-unchanged-board-keeps-its-hash.test.ts` | An unchanged board keeps its hash while a verdict toast comes and goes: the identity's photograph leaves every feedback selector out, and the model's photograph does not. |
+| `js/src/an-attached-browser-is-solved-in-one-named-tab.test.ts` | `pickTab` solves the only tab or the one `urlContains` names, and refuses with the list of open tabs when it cannot tell; `attach`'s flags. Twin of the Python test of the same name. |
+| `js/src/attach-prints-one-answer-and-always-detaches.test.ts` | What `attach`'s stdout promises: one JSON line whatever fails, the solver's log on stderr, the browser always detached, the install hint without `playwright-core`, and the bin's first-run setup kept off stdout. Uses a stand-in `playwright-core`, never a browser. |
 | `js/src/our-own-gesture-is-not-animation.test.ts` | The pointer leaves the board before it is judged, and a board that changed only under our hover is a still board. |
 | `js/src/puppeteer-adapter.test.ts` | The adapter's translation layer, pinned difference by difference. |
 | `js/src/fake-dom.test.ts` | The one locator-shaped fake DOM the driver tests share: nodes name the selectors they answer to, so no test carries its own CSS matcher. |
@@ -238,6 +243,8 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-hold-is-held-until-the-widget-completes.test.ts` | A press-and-hold is one press kept down until the widget completes, and the button is released even when the completion check fails. |
 | `js/src/one-prompt-answers-every-puzzle.test.ts` | Prompt generation 3's driver half: a `refresh` answer presses the vendor's own control, else the model's point, else ends the round; a second refresh is not a repeated answer; the press-and-hold widget is detected. |
 | `js/src/a-board-that-will-not-film-may-already-be-solved.test.ts` | A recording that caught nothing is a widget that would not screenshot — usually one closing on an accepted answer — so the loop asks before it gives up. |
+| `js/src/a-round-waits-for-the-answer-to-its-own-request.test.ts` | A solve loop does not start its next round while the page is still waiting for its server to answer what the last one did: the request log counts what the page's scripts asked after the answer began, and the outcome wait holds on it up to a ceiling. |
+| `js/src/the-last-round-is-read-before-giving-up.test.ts` | A widget that closed during the last solve loop was accepted: the loop looks once more after its last round, where every earlier round is read by the round after it. |
 | `js/src/a-missing-prompt-is-not-a-reason-to-wait.test.ts` | A readiness gate must not block on an element that is not there — a board with no `.prompt-text` paid the whole timeout, silently, per board. |
 | `js/src/geetest-accept-is-a-signal.test.ts` | GeeTest's accepted state is a banner inside the still-open panel, not a token and not an absence — reading it saves an inference per solve. |
 | `js/src/hosted-default.test.ts` | Against our own endpoint the client asks for the hosted-only model by its routing alias; against anyone else's it asks for the downloadable default. |
@@ -299,7 +306,7 @@ Runnable demos. Not published to npm.
 | `js/examples/demoRecaptcha.ts` | End to end against Google's public reCAPTCHA v2 demo page. |
 | `js/examples/demoSites.ts` | Several vendors in one browser run, with a printed comparison. |
 
-## `mcp/` — the account MCP server (npm `captchakraken-mcp`)
+## `mcp/` — the MCP server (npm `captchakraken-mcp`)
 
 Its own version line, its own dependencies, and deliberately **not** a
 dependency of the solver: signing in is a one-time onboarding path, not
@@ -311,13 +318,24 @@ something every browser-driver install should pay for.
 | `mcp/README.md` | The npm package page: what the tools do and how to add the server to a client. |
 | `mcp/package.json` | The manifest, including the `captchakraken-mcp` binary. |
 | `mcp/package-lock.json` | The exact dependency tree for `npm ci`. |
+| `mcp/server.json` | The MCP Registry listing. `publish.yml` publishes it after npm takes the package; `mcpName` in `package.json` is what the registry checks it against. |
 | `mcp/tsconfig.json` | Build config for this package. |
 | `mcp/src/index.ts` | The entry point. Stdio transport, and nothing but MCP frames on stdout — every diagnostic goes to stderr, because one stray `console.log` corrupts the protocol channel. |
-| `mcp/src/server.ts` | The tools themselves: `sign_in`, `sign_out`, `get_account`, `get_balance`, `get_usage`, `get_pricing`, `list_api_keys`, `create_api_key`, `revoke_api_key`, `get_topup_link`, `get_models`. |
+| `mcp/src/server.ts` | The tools themselves: `solve_captcha`, `sign_in`, `sign_out`, `get_account`, `get_balance`, `get_usage`, `get_pricing`, `list_api_keys`, `create_api_key`, `revoke_api_key`, `get_topup_link`, `get_models`. |
 | `mcp/src/pricing.ts` | What `get_pricing` prints from `/api/v1/pricing`. Reads the per-captcha ceiling in either shape the control plane has served: credits (`max_credits_per_session`, `max_usd_per_1000_attempts`) or the older count of billable responses. |
+| `mcp/src/solve.ts` | How `solve_captcha` runs `captchakraken attach` as a child process at the client version it pins, and keeps a slow solve so the next call resumes it. |
 | `mcp/src/api.ts` | The HTTP client for the control plane's `/api/v1`, including how a failure is turned into something an agent can act on. |
 | `mcp/src/credentials.ts` | Where the client's token and the minted solving key live on disk, and the `0600` modes they are written with. The secret half of a key is written straight to that file and never returned through the conversation. |
-| `mcp/test/pricing.test.mjs` | The package's one unit test, run on the built output by `npm test`: `get_pricing` against both rate-card shapes and a card with neither. |
+| `mcp/test/pricing.test.mjs` | Run on the built output by `npm test`, like every file here: `get_pricing` against both rate-card shapes and a card with neither. |
+| `mcp/test/solve.test.mjs` | The solve child, with `node -e` as the solver: one JSON answer, a slow solve resumed rather than restarted, a second solve in a busy browser refused, a dead or missing solver reported, the Windows command, and the pin held to `js/package.json`. |
+| `mcp/test/registry.test.mjs` | `server.json` names this package at this version, and `mcpName` names it back. |
+| `mcp/test/skill.test.mjs` | Every version pinned in the skill, the READMEs, AGENTS.md and usage.md is the one this repository releases, and it stays installable in Hermes: no Hermes config path (its scanner blocks one as persistence) and no dashed value after `hermes mcp add --args`. |
+
+## `skills/captchakraken/` — the agent skill
+
+| File | Purpose |
+|---|---|
+| `skills/captchakraken/SKILL.md` | The skill OpenClaw and Hermes install: when to call `solve_captcha`, the one-time MCP setup per agent, where each agent's CDP endpoint comes from, and the cost. Versions are pinned; `mcp/test/skill.test.mjs` keeps them current. |
 
 ## `python/` — the engine, page driver and CLI (PyPI `captchakraken`)
 
@@ -343,6 +361,7 @@ something every browser-driver install should pay for.
 | `python/src/captchakraken/planner.py` | `ActionPlanner`: assemble the request, call the OpenAI-compatible endpoint, parse the plan back into typed actions, and queue the pointer's other complete plans. |
 | `python/src/captchakraken/watcher.py` | The Python mirror of `js/src/watcher.ts`: solve captchas as they appear, and stop on demand. |
 | `python/src/captchakraken/async_page_solver.py` | `AsyncPageSolver`: the Python driver for an async page, run on a worker thread against a proxy that hands every page call back to the caller's event loop. |
+| `python/src/captchakraken/attach.py` | `solve_over_cdp`: the Python twin of `js/src/attach.ts`, on the `attach` extra's Playwright. |
 | `python/src/captchakraken/prompts.py` | Prompt resolution. Every model gets the prompt generation it was trained on: a drifting prompt does not error, it just makes puzzles fail silently, so the built-ins for every generation still in service ship here and `models.json` records which model wants which. |
 | `python/src/captchakraken/models.json` | The model registry: every published model, the prompt generation it was trained on, its pixel budget, and whether its weights are downloadable. |
 | `python/src/captchakraken/pinned_model.json` | The adapter this release was validated against, so a client can say what it was proved with rather than what happens to be latest. |
@@ -404,6 +423,8 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_every_captcha_is_asked_the_same_prompt.py` | Every captcha is asked one fixed prompt with its board after it; a video's elements keep one number across frames; an element number is read from what lies under each point. |
 | `python/tests/test_a_blank_board_is_not_photographed.py` | The load gate in front of every inference screenshot, and the fences that stop it stalling a legitimately sparse puzzle. |
 | `python/tests/test_a_board_that_will_not_film_may_already_be_solved.py` | A burst that caught no frame is not a verdict about the board; it must not discard a board the vendor already took. |
+| `python/tests/test_a_round_waits_for_the_answer_to_its_own_request.py` | A solve loop does not start its next round while the page is still waiting for its server to answer what the last one did. The Python twin of the TypeScript test of the same name. |
+| `python/tests/test_the_last_round_is_read_before_giving_up.py` | A widget that closed during the last solve loop was accepted: the loop looks once more after its last round. The Python twin of the TypeScript test of the same name. |
 | `python/tests/test_a_video_generation_sends_the_clip.py` | A model on a video prompt generation is sent the clip as one video and answers with a time; an older model still gets numbered keyframes. |
 | `python/tests/test_a_board_that_never_repeats_is_animated.py` | A continuous animation never repeats and never settles; the burst calls it animated rather than a still. |
 | `python/tests/test_a_capture_never_clips_the_page.py` | Every capture is one unclipped viewport screenshot cropped locally, at the page's device pixel ratio, scrolled into view once rather than per shot. |
@@ -449,6 +470,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_browser_compat.py` | The Python driver's compatibility claim, checked against a real browser. |
 | `python/tests/test_the_async_driver_drives_a_real_async_page.py` | `AsyncPageSolver` against a real async Chromium: the duck-typed members, listeners, the caller's loop staying live, and cancellation. |
 | `python/tests/test_an_async_page_is_refused_at_the_door.py` | `PageSolver` refuses an async page with a `TypeError` that names `AsyncPageSolver`, before driving anything. |
+| `python/tests/test_an_attached_browser_is_solved_in_one_named_tab.py` | `pick_tab`'s rule; `captchakraken attach` prints exactly one JSON line even when the browser is not there or a child process prints; the browser is detached even when no tab can be picked. |
 | `python/tests/test_humanizer.py` | Humanisation is an input device, not a realism dial: the mobile device never emits a mouse event. |
 | `python/tests/test_the_film_outlives_the_answer.py` | The film of an animated board accumulates across rounds and dies with the board, not with the answer. |
 | `python/tests/test_a_new_board_ends_the_film.py` | `_fresh_board()` drops the recorded answer, the animated verdict and the slice, so none of them cross onto the next board. |

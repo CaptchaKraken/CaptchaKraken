@@ -6,11 +6,27 @@ from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import pytest
+
+from captchakraken import page_solver
 from captchakraken.page_solver import (
     PageSolver,
     PageSolverConfig,
     _GridSession,
 )
+
+
+@pytest.fixture(autouse=True)
+def virtual_clock(monkeypatch):
+    """Time passes only when the driver waits, so a 60ms grace window holds the same number of polls on a
+    stalled machine as on an idle one. On the real clock one slow first poll used the whole window."""
+    ms = [0.0]
+
+    def delay(wait_ms: float) -> None:
+        ms[0] += max(wait_ms, 0.0)
+
+    monkeypatch.setattr(page_solver, "_now", lambda: ms[0])
+    monkeypatch.setattr(page_solver, "_delay", delay)
 
 GRID: List[List[int]] = [
     [0, 0, 100, 100], [100, 0, 200, 100], [200, 0, 300, 100],
