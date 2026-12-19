@@ -246,7 +246,8 @@ def test_a_request_that_is_never_answered_holds_a_round_no_longer_than_the_ceili
     solver, state = _driver(page)
     with pytest.raises(CaptchaSolveError, match="after 2 solve loops"):
         solver._solve_impl(page, _now(), [])
-    assert CEILING_MS * 0.9 <= _gap(state) < CEILING_MS * 3
+    # The ceiling is counted from the end of the outcome window, not from the action.
+    assert (WINDOW_MS + CEILING_MS) * 0.95 <= _gap(state) < CEILING_MS * 3
 
 
 def test_a_page_that_never_stops_asking_holds_a_round_no_longer_than_the_ceiling_and_one_window():

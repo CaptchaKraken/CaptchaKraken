@@ -3070,7 +3070,7 @@ class PageSolver:
             # selection the vendor was still judging, which unselects it.
             window_ms = cfg.post_solve_outcome_timeout_ms if did_interact else 0
             deadline = _now() + window_ms
-            ceiling = _now() + cfg.post_submit_change_timeout_ms
+            ceiling = deadline + cfg.post_submit_change_timeout_ms
             held = False
             t0 = time.perf_counter()
             solved = False

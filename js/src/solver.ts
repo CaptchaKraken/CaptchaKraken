@@ -800,7 +800,7 @@ export class CaptchaKrakenSolver {
       // vendor was still judging, which unselects it.
       const settleMs = didInteract ? (cfg.postSolveOutcomeTimeoutMs ?? 1000) : 0;
       let deadline = Date.now() + settleMs;
-      const ceiling = Date.now() + (cfg.postSubmitChangeTimeoutMs ?? 4000);
+      const ceiling = deadline + (cfg.postSubmitChangeTimeoutMs ?? 4000);
       let held = false;
       const verdictT0 = Date.now();
       let solved = false;

@@ -202,7 +202,8 @@ test('a request that is never answered holds a round no longer than the ceiling'
   const page = listeningPage();
   const { solver, state } = driver(page);
   await assert.rejects(solver.solveImpl(page), /after 2 solve loops/);
-  assert.ok(gap(state) >= CEILING_MS * 0.9 && gap(state) < CEILING_MS * 3, `held for ${gap(state)}ms`);
+  // The ceiling is counted from the end of the outcome window, not from the action.
+  assert.ok(gap(state) >= (WINDOW_MS + CEILING_MS) * 0.95 && gap(state) < CEILING_MS * 3, `held for ${gap(state)}ms`);
 });
 
 test('a page that never stops asking holds a round no longer than the ceiling and one window', async () => {
