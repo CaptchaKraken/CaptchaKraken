@@ -39,6 +39,15 @@ semantic versioning; v2 is a major, **breaking** release.
   solve loops" without looking at the page again. A paged puzzle, which spends
   most of its loops walking to the matching screen, was the one that lost
   solves this way.
+- **A slow answer check is waited for, not answered twice.** Each solve loop
+  gave the vendor one second to judge an answer. On a slow network or proxy
+  the check takes longer, and the next loop then started on a widget that had
+  not been judged: selected grid tiles were clicked again, which unselects
+  them, and a released slider was slid a second time. Both drivers now watch
+  the page's own requests. While one sent after the answer is unanswered, the
+  loop waits for it, for at most `postSubmitChangeTimeoutMs` /
+  `post_submit_change_timeout_ms` (4 seconds by default). A solve whose
+  answer check returns within the second takes exactly as long as before.
 
 ## [5.3.0] - 2026-12-11
 

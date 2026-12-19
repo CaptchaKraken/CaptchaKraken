@@ -1,4 +1,5 @@
 import {
+  PageNetworkEvents,
   PlaywrightPage,
   PlaywrightFrame,
   PlaywrightElementHandle,
@@ -47,8 +48,8 @@ interface PuppeteerPage {
   $$(selector: string): Promise<PuppeteerElementHandle[]>;
   isClosed(): boolean;
   evaluate(pageFunction: () => any): Promise<any>;
-  on(event: 'response', listener: (response: PlaywrightResponse) => void): unknown;
-  off(event: 'response', listener: (response: PlaywrightResponse) => void): unknown;
+  on<E extends keyof PageNetworkEvents>(event: E, listener: (heard: PageNetworkEvents[E]) => void): unknown;
+  off<E extends keyof PageNetworkEvents>(event: E, listener: (heard: PageNetworkEvents[E]) => void): unknown;
   url(): string;
   frames(): PuppeteerFrame[];
 }
@@ -178,7 +179,8 @@ export function fromPuppeteer(page: PuppeteerPage): PlaywrightPage {
     locator: (selector) => locatorOver(() => page.$$(selector)),
     // Forwarded explicitly: without it the watcher polls a dead page forever.
     isClosed: () => page.isClosed(),
-    // Puppeteer's HTTPResponse already has Playwright's url/status/text, so the listener passes straight through.
+    // Puppeteer's HTTPResponse and HTTPRequest already have Playwright's url/status/text and resourceType, and
+    // its events carry the same names, so the listener passes straight through.
     on: (event, listener) => page.on(event, listener),
     off: (event, listener) => page.off(event, listener),
     url: () => page.url(),

@@ -118,6 +118,7 @@ def test_the_widget_host_is_the_iframes_hostname_and_nothing_else(monkeypatch):
     frame = type("F", (), {"url": "https://Assets.Vendor.Example/challenge?k=SYNTHETIC"})()
     element = type("E", (), {"content_frame": lambda self: frame})()
     solver = PageSolver.__new__(PageSolver)
+    solver._verdicts = None  # a bare driver: the checkbox press marks the answer's start on the log it has
     seen = {}
 
     def stop(*_a, **_k):
