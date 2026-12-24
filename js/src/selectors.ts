@@ -29,6 +29,8 @@ export interface VendorSelectors {
    * An in-page checkbox that names one is a button with no tick box to find, and is clicked where it is.
    */
   readonly box?: readonly string[];
+  /** On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again. */
+  readonly busy?: readonly string[];
   /** On the host page, or inside the vendor's challenge frame: the vendor painted its success state. Visibility is part of the test (see TRIBAL_KNOWLEDGE.md). */
   readonly accepted?: string;
   /** Inside the challenge frame: a new round has painted, with text. */
@@ -120,7 +122,7 @@ const GENERIC = ['submit_text', 'text_input', 'slider_handle', 'piece', 'feedbac
 type GenericKey = (typeof GENERIC)[number];
 // The file is spelled as the Python port's fields; these are camelCase here.
 const CAMEL: Record<string, string> = { text_input: 'textInput', slider_handle: 'sliderHandle', hold_completes: 'holdCompletes', stills_only: 'stillsOnly', ordered_clicks: 'orderedClicks' };
-const FIELDS = ['hosts', 'challenge', 'checkbox', 'enclave', 'widget', 'response', 'checked', 'box', 'accepted', 'fresh',
+const FIELDS = ['hosts', 'challenge', 'checkbox', 'enclave', 'widget', 'response', 'checked', 'box', 'busy', 'accepted', 'fresh',
   'images', 'tiles', 'submit', 'banners', 'blocked', 'passive', 'text_input', 'slider_handle', 'bar', 'board', 'piece', 'band', 'refresh', 'hold_completes', 'stills_only', 'ordered_clicks'];
 const ONE = new Set(['response', 'checked', 'accepted', 'fresh']);
 const BANNERS = new Set<string>(Object.values(RecaptchaBanner));

@@ -1284,14 +1284,14 @@ export class CaptchaKrakenSolver {
             this.sel.selectors[widget.vendor].holdCompletes ?? false);
           performedAction = slid = true;
           await this.emitStep(captchaElement, SolveStage.HOLD, completed ? 'held until the widget completed' : 'released the hold at the cap', puzzleSource, frameRole, attempt, { action });
-        } else if (action.action === ActionKind.TYPE) {
+        } else if (action.action === ActionKind.TYPE && !(await this.answerTooShort(scope, action as TypeAction, widget.at))) {
           if (await this.executeType(page, scope, action as TypeAction, widget.at)) {
             performedAction = answered = typed = true;
             await this.emitStep(captchaElement, SolveStage.TYPE, 'typed the code', puzzleSource, frameRole, attempt, { action });
           }
-        } else if (action.action === ActionKind.REFRESH) {
+        } else if (action.action === ActionKind.REFRESH || action.action === ActionKind.TYPE) {
           // Nothing after a refresh, Verify included, belongs to the board it replaces.
-          const refreshed = await this.executeRefresh(page, captchaElement, scope, action as RefreshAction, elementBox);
+          const refreshed = await this.executeRefresh(page, captchaElement, scope, { ...action, action: ActionKind.REFRESH } as RefreshAction, elementBox);
           if (refreshed) await this.emitStep(captchaElement, SolveStage.REFRESH, 'asked for a new puzzle', puzzleSource, frameRole, attempt, { action });
           return { didInteract: refreshed, tokenUsage: allTokenUsage };
         } else if (action.action === ActionKind.WAIT && (action as any).duration_ms > 0) {
@@ -1342,8 +1342,16 @@ export class CaptchaKrakenSolver {
       await this.performSmoothMove(page, ...at);
     }
     await this.human.pause(PauseKind.BETWEEN);
-    await this.gesture(() => this.human.click(page, this.human.at));
-    await this.awaitWhatTheCheckboxOpened(page);
+    // Asked with the pointer already there: a widget that starts itself can do so while the hand is on its way.
+    if (!(await this.checkboxBusy(page, widget.vendor))) await this.gesture(() => this.human.click(page, this.human.at));
+    await this.awaitWhatTheCheckboxOpened(page, widget.vendor);
+  }
+
+  /** The checkbox is working by itself (ALTCHA's proof of work) or has just passed; a click now would reset it. */
+  private async checkboxBusy(page: Page, vendor: Vendor): Promise<boolean> {
+    const busy = this.sel.selectors[vendor].busy;
+    if (!busy?.length) return false;
+    return (await visibleIn(await hostScopes(page, this.sel), busy)).length > 0 || this.isCaptchaSolved(page);
   }
 
   /**
@@ -1401,12 +1409,14 @@ export class CaptchaKrakenSolver {
 
   /**
    * A clicked checkbox passes or opens a challenge, and both show in the DOM.
-   * Without this wait the next round found the same checkbox still up and clicked it again.
+   * Without this wait the next round found the same checkbox still up and clicked it again. A busy one is waited out
+   * for as long as the solve has left: how long a proof of work takes is up to the site and this machine.
    */
-  private async awaitWhatTheCheckboxOpened(page: Page): Promise<void> {
+  private async awaitWhatTheCheckboxOpened(page: Page, vendor: Vendor): Promise<void> {
     const deadline = Date.now() + (this.config.postSubmitChangeTimeoutMs ?? 4000);
     await this.ph(Phase.AWAIT_NEXT_ROUND, async () => {
-      while (Date.now() < deadline && !(await this.isCaptchaSolved(page))) {
+      while ((Date.now() < deadline || (Date.now() < this.solveDeadlineAt && await this.checkboxBusy(page, vendor)))
+        && !(await this.isCaptchaSolved(page))) {
         const widget = await this.detectCaptcha(page);
         if (widget?.role !== FrameRole.CHECKBOX) return;
         await delay(this.config.postSolveOutcomePollMs ?? 75);
@@ -3229,6 +3239,15 @@ export class CaptchaKrakenSolver {
     if (inside !== null || !at) return inside;
     const around = await Promise.all(['ancestor::fieldset[1]', 'ancestor::form[1]'].map((axis) => this.findControl(at.locator(`xpath=${axis}`), this.sel.textInputVendor)));
     return around.find((h) => h !== null) ?? null;
+  }
+
+  /**
+   * The text box takes no answer this short, so the browser would refuse to send it and the same picture would be
+   * asked about again until the solve gave up (five paid asks, ALTCHA). A new picture is dealt instead.
+   */
+  private async answerTooShort(scope: Scope, action: TypeAction, at?: Locator | null): Promise<boolean> {
+    const field = action.text ? await this.answerBox(scope, at) : null;
+    return !!field && await field.evaluate((el) => (el as HTMLInputElement).minLength) > action.text.length;
   }
 
   private async executeType(page: Page, scope: Scope, action: TypeAction, at?: Locator | null): Promise<boolean> {

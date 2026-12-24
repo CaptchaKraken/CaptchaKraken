@@ -38,6 +38,7 @@
     "response": "On the host page: the field the vendor fills on success. Read first and unconditionally, because hCaptcha's overlay hides the anchor.",
     "checked": "Inside the checkbox frame: the box shows accepted. Demo pages do not always fill `response`.",
     "box": "Inside the checkbox frame: the box itself, clicked from the DOM. A vendor without one is found on a photograph. An in-page checkbox that names one is a button with no tick box to find, and is clicked where it is.",
+    "busy": "On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.",
     "accepted": "On the host page, or inside the vendor's challenge frame: the vendor painted its success state. Visibility is part of the test (see TRIBAL_KNOWLEDGE.md).",
     "fresh": "Inside the challenge frame: a new round has painted, with text.",
     "images": "Inside the challenge frame: the pictures a board is made of; the driver waits for each to have painted.",
@@ -449,6 +450,35 @@
       "refresh": [
         "#a_Refresh",
         ".pluginPopups a.ref_icon"
+      ]
+    },
+    "altcha": {
+      "note": "ALTCHA is self-hosted, so it has no host. Its hidden field is filled when the proof of work ends, before a code challenge is even shown, so it is not a `response`: `data-state` is the only honest done signal. v3 draws the code challenge in a popover on the page body, v2 inside the widget.",
+      "stills_only": true,
+      "hosts": [],
+      "challenge": [
+        ".altcha-code-challenge"
+      ],
+      "checkbox": [
+        ".altcha:not([data-state=\"verified\"]) input[type=\"checkbox\"]"
+      ],
+      "box": [
+        ".altcha input[type=\"checkbox\"]"
+      ],
+      "busy": [
+        ".altcha[data-state=\"verifying\"]"
+      ],
+      "accepted": ".altcha[data-state=\"verified\"]",
+      "text_input": [
+        "input.altcha-input",
+        "input.altcha-code-challenge-input"
+      ],
+      "submit": [
+        ".altcha-code-challenge-buttons button[type=\"submit\"]"
+      ],
+      "refresh": [
+        ".altcha-code-challenge-row button:last-of-type",
+        "button.altcha-code-challenge-reload"
       ]
     },
     "unknown": {

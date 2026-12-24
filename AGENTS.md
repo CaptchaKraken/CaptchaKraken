@@ -71,8 +71,8 @@ export CAPTCHA_KRAKEN_API_KEY=ck_live_your_key_here
 
 | What | Price |
 |---|---|
-| reCAPTCHA checkbox, Cloudflare Turnstile | **Free** |
-| Image response (grids, click, drag) | $0.30 per 1,000 |
+| reCAPTCHA checkbox, Cloudflare Turnstile, ALTCHA toggle | **Free** |
+| Image response (grids, click, drag, text) | $0.30 per 1,000 |
 | Video response | $1.00 per 1,000 |
 
 Billing is **per model response**, not per captcha. One captcha usually takes

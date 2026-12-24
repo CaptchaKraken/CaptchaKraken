@@ -37,6 +37,8 @@ class VendorSelectors:
     # Inside the checkbox frame: the box itself, clicked from the DOM. A vendor without one is found on a photograph.
     # An in-page checkbox that names one is a button with no tick box to find, and is clicked where it is.
     box: Sequence[str] = ()
+    # On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.
+    busy: Sequence[str] = ()
     # On the host page, or inside the vendor's challenge frame: the vendor painted its success state. Visibility is part
     # of the test (see TRIBAL_KNOWLEDGE.md).
     accepted: Optional[str] = None
