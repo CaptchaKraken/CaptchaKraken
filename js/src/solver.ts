@@ -3246,8 +3246,8 @@ export class CaptchaKrakenSolver {
    * asked about again until the solve gave up (five paid asks, ALTCHA). A new picture is dealt instead.
    */
   private async answerTooShort(scope: Scope, action: TypeAction, at?: Locator | null): Promise<boolean> {
-    const field = action.text ? await this.answerBox(scope, at) : null;
-    return !!field && await field.evaluate((el) => (el as HTMLInputElement).minLength) > action.text.length;
+    const field = await this.answerBox(scope, at);
+    return !!field && await field.evaluate((el) => (el as HTMLInputElement).minLength) > (action.text ?? '').length;
   }
 
   private async executeType(page: Page, scope: Scope, action: TypeAction, at?: Locator | null): Promise<boolean> {

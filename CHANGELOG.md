@@ -26,7 +26,8 @@ semantic versioning; v2 is a major, **breaking** release.
 
 - **ALTCHA, v2 and v3.** The toggle or checkbox is clicked once and its proof of
   work waited out, with no model call. When the site also asks for the code in
-  an image, the code is read and typed, for one model response.
+  an image, the code is read and typed, for one model response per image. A
+  refused code is answered again on a new one.
   ([#137](https://github.com/CaptchaKraken/CaptchaKraken/issues/137))
 
 ### Fixed

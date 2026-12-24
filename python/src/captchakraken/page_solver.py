@@ -1421,8 +1421,8 @@ class PageSolver:
         asked about again until the solve gave up (five paid asks, ALTCHA). A new picture is dealt instead.
         """
         text = str(action.get("text") or "")
-        field_el = text and self._answer_box(scope, at)
-        return bool(field_el) and field_el.evaluate("el => el.minLength") > len(text)
+        field_el = self._answer_box(scope, at)
+        return field_el is not None and field_el.evaluate("el => el.minLength") > len(text)
 
     def _execute_type(self, page: Any, scope: Any, action: Dict[str, Any], at: Any = None) -> bool:
         self._acted_on_board = True

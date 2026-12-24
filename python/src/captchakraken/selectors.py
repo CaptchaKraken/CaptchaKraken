@@ -37,8 +37,6 @@ class VendorSelectors:
     # Inside the checkbox frame: the box itself, clicked from the DOM. A vendor without one is found on a photograph.
     # An in-page checkbox that names one is a button with no tick box to find, and is clicked where it is.
     box: Sequence[str] = ()
-    # On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.
-    busy: Sequence[str] = ()
     # On the host page, or inside the vendor's challenge frame: the vendor painted its success state. Visibility is part
     # of the test (see TRIBAL_KNOWLEDGE.md).
     accepted: Optional[str] = None
@@ -86,6 +84,8 @@ class VendorSelectors:
     # Some of this vendor's click puzzles ask for an order ("click these in turn"), and the model lists those targets
     # in that order. Unset, a click's targets are a selection, pressed nearest the pointer first.
     ordered_clicks: bool = False
+    # On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.
+    busy: Sequence[str] = ()
 
 
 #: The default config: the repository's own `captchakraken.config.json` when this package runs from a checkout, so an
