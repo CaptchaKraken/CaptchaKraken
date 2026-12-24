@@ -32,6 +32,7 @@ CaptchaKraken detects the captcha, solves it, clicks, and verifies.
 | ✅ **reCAPTCHA 3×3** (dynamic) | Works end-to-end |
 | ✅ **reCAPTCHA 4×4** (one-shot) | Works end-to-end |
 | ✅ Cloudflare Turnstile | Works via the checkbox flow |
+| ✅ ALTCHA (v2 + v3) | The toggle or checkbox works via the checkbox flow; the image code is read and typed |
 | ✅ **GeeTest** (v3 + v4) | Slide, icon, nine, svg, gobang, iconcrush |
 | ✅ **NetEase Yidun** | Jigsaw, picture-click, icon-click |
 | ✅ **Lemin, Prosopo, Tencent** | Cropped-image, grid, and slide flows |

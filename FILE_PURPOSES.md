@@ -255,6 +255,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-phone-shot-keeps-the-prompt-bar.test.ts` | On a phone's zoomed-out layout, a board widened by its bar or answer box is photographed with it, not as the bare element. |
 | `js/src/a-slide-on-a-verify-board-submits.test.ts` | A slide submits itself, unless the board has already taken a Verify: then that button is the widget's, and it is pressed. |
 | `js/src/a-typed-captcha-is-shown-with-its-box.test.ts` | A typed captcha is photographed with its text box, as every training board shows it. |
+| `js/src/altcha-is-clicked-and-its-code-typed.test.ts` | ALTCHA's toggle is clicked once with no model call, however long its proof of work takes; its image code is one typed answer, a refused or too-short one is answered again on a new picture, and the filled hidden field is not a solve. |
 | `js/src/second-look-believes-the-recording.test.ts` | The second look at a board that failed once is a question, and the clip it records answers it: a board that never moved goes back to the still expert. |
 | `js/src/animated-budget.test.ts` | Escalating to a recording has to fit inside the overall solve budget, which was sized for rounds only. |
 | `js/src/one-inference-per-animated-board.test.ts` | A cycling board is asked about once per distinct answer: reused across rounds, dropped when the widget refuses it. |
@@ -483,6 +484,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_board_is_routed_and_watched_once_it_has_painted.py` | A widget that has not drawn yet picks the wrong expert and reads as a still; both questions wait for the paint. |
 | `python/tests/test_a_board_with_no_answer_is_skipped.py` | A board the model has no answer for presses Skip for a new one, instead of being re-asked until the loop cap; an unread text captcha is never submitted empty. |
 | `python/tests/test_a_typed_answer_is_sent.py` | A typed answer is sent: BotDetect's Validate beside the widget is pressed after typing, a host form's own Submit never is, and CyberSiara's self-checking modal is found and typed into with nothing pressed. |
+| `python/tests/test_altcha_is_clicked_and_its_code_typed.py` | ALTCHA's toggle is clicked once with no model call, however long its proof of work takes; its image code is one typed answer, a refused or too-short one is answered again on a new picture, and the filled hidden field is not a solve. |
 | `python/tests/test_an_unchanged_board_keeps_its_hash.py` | An unchanged board keeps its hash while a verdict toast comes and goes: the identity's photograph leaves every feedback selector out, and the model's photograph does not. |
 | `python/tests/test_the_notice_travels_with_the_package.py` | The LGPL notice for Myuri and Cursory has to reach both published packages, and three copies are three chances to drift. |
 | `python/tests/test_grid_round_pays_once.py` | One grid round costs one detection, not one per cell. |
@@ -541,6 +543,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/fixtures/checkbox/turnstile_dark_flexible_2x.png` | Turnstile's flexible-width dark widget at 2x, captured in a language none of find_checkbox's thresholds were tuned against; a find_checkbox fixture. |
 | `python/tests/fixtures/checkbox/turnstile_light.png` | Turnstile's light widget at 1x, captured in a language none of find_checkbox's thresholds were tuned against; a find_checkbox fixture. |
 | `python/tests/fixtures/checkbox/turnstile_passed.png` | Turnstile's widget once passed (no box to click), captured in a language none of find_checkbox's thresholds were tuned against; a find_checkbox fixture. |
+| `python/tests/fixtures/altcha_widget.html` | ALTCHA v3's markup and states with a timer in place of the proof of work; both ports' ALTCHA tests drive it. |
 | `python/tests/fixtures/hcaptcha_enclave/challenge.html` | A recorded challenge frame (3x3 image grid), reduced to the markup the driver reads, with flat pictures and a stand-in script that toggles tiles and hands the enclave a token. |
 | `python/tests/fixtures/hcaptcha_enclave/enclave.html` | A recorded enclave frame with its challenge open: the challenge frame, the invisible-checkbox frame and the response fields the token is written to. |
 | `python/tests/fixtures/hcaptcha_enclave/host.html` | A recorded host page after the challenge was raised: two full-viewport enclaves and no vendor frame of its own, one enclave hidden. Both ports' enclave tests serve it. |

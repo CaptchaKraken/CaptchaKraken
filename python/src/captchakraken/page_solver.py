@@ -1416,6 +1416,14 @@ class PageSolver:
                   for axis in ("ancestor::fieldset[1]", "ancestor::form[1]"))
         return next((found for found in around if found is not None), None)
 
+    def _answer_too_short(self, scope: Any, action: Dict[str, Any], at: Any = None) -> bool:
+        """The text box takes no answer this short, so the browser would refuse to send it and the same picture would be
+        asked about again until the solve gave up (five paid asks, ALTCHA). A new picture is dealt instead.
+        """
+        text = str(action.get("text") or "")
+        field_el = self._answer_box(scope, at)
+        return field_el is not None and field_el.evaluate("el => el.minLength") > len(text)
+
     def _execute_type(self, page: Any, scope: Any, action: Dict[str, Any], at: Any = None) -> bool:
         self._acted_on_board = True
         text = str(action.get("text") or "")
@@ -1788,9 +1796,16 @@ class PageSolver:
                 return
             self._smooth_move(page, *at)
         self._human.pause(PauseKind.BETWEEN)
-        with self._gesture():
-            self._human.click(page, self._last_mouse)
-        self._await_what_the_checkbox_opened(page)
+        # Asked with the pointer already there: a widget that starts itself can do so while the hand is on its way.
+        if not self._checkbox_busy(page, widget.vendor):
+            with self._gesture():
+                self._human.click(page, self._last_mouse)
+        self._await_what_the_checkbox_opened(page, widget.vendor)
+
+    def _checkbox_busy(self, page: Any, vendor: Vendor) -> bool:
+        """The checkbox is working by itself (ALTCHA's proof of work) or has just passed; a click now would reset it."""
+        busy = self._sel.selectors[vendor].busy
+        return bool(busy) and (bool(_visible_in(_host_scopes(page, self._sel), busy)) or self.is_captcha_solved(page))
 
     def _checkbox_box(self, frame: Any, vendor: Vendor) -> Optional[Any]:
         """The box in a checkbox frame once the frame has drawn it; None when the DOM cannot reach it.
@@ -1843,14 +1858,16 @@ class PageSolver:
         x, y, w, h = (v / scale for v in found)
         return box["x"] + x + w * (0.3 + random.random() * 0.4), box["y"] + y + h * (0.3 + random.random() * 0.4)
 
-    def _await_what_the_checkbox_opened(self, page: Any) -> None:
+    def _await_what_the_checkbox_opened(self, page: Any, vendor: Vendor) -> None:
         """A clicked checkbox passes or opens a challenge, and both show in the DOM.
 
-        Without this wait the next round found the same checkbox still up and clicked it again.
+        Without this wait the next round found the same checkbox still up and clicked it again. A busy one is waited
+        out for as long as the solve has left: how long a proof of work takes is up to the site and this machine.
         """
         deadline = _now() + self.config.post_submit_change_timeout_ms
         with self._phase(Phase.AWAIT_NEXT_ROUND):
-            while _now() < deadline and not self.is_captcha_solved(page):
+            while (_now() < deadline or (self._deadline_ms is not None and _now() < self._deadline_ms
+                                         and self._checkbox_busy(page, vendor))) and not self.is_captcha_solved(page):
                 widget = self.detect_captcha(page)
                 if widget is None or widget.role != FrameRole.CHECKBOX:
                     return
@@ -2838,14 +2855,14 @@ class PageSolver:
                         self._wait_for_keyframe(element, await_kf, _bbox_center(action["source_bounding_box"]))
                     self._execute_drag(page, action, element_box)
                     performed = answered = True
-                elif kind == ActionKind.TYPE:
+                elif kind == ActionKind.TYPE and not self._answer_too_short(scope, action, widget.at):
                     if self._execute_type(page, scope, action, widget.at):
                         performed = answered = typed = True
                 elif kind == ActionKind.HOLD:
                     # The widget submits itself when the hold completes, like a slide on release.
                     self._execute_hold(page, action, element_box, element, self._sel.selectors[widget.vendor].hold_completes)
                     performed = slid = True
-                elif kind == ActionKind.REFRESH:
+                elif kind in (ActionKind.REFRESH, ActionKind.TYPE):
                     # Nothing after a refresh, Verify included, belongs to the board it replaces.
                     return self._execute_refresh(page, scope, action, element_box), all_usage
                 elif kind == ActionKind.WAIT:
