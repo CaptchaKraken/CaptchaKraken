@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 
-import { solveOverCdp } from './attach';
+import { shownUrl, solveOverCdp } from './attach';
 import { CaptchaKrakenAPIError } from './errors';
 
 export const ATTACH_USAGE = `usage: captchakraken attach --cdp <url> [--url-contains <text>]
@@ -38,23 +38,25 @@ export function parseAttachArgs(argv: string[]): AttachArgs | 'help' {
 export async function runAttach(argv: string[]): Promise<AttachExit> {
   const log = console.log;
   console.log = console.error;
-  const print = (value: object) => process.stdout.write(`${JSON.stringify(value)}\n`);
+  // The bin exits as soon as this returns, and a pipe can still be holding the write then, so each one is waited for.
+  const write = (line: string) => new Promise<void>((resolve) => { process.stdout.write(`${line}\n`, () => resolve()); });
+  const print = (value: object) => write(JSON.stringify(value));
   try {
     const args = parseAttachArgs(argv);
     if (args === 'help') {
-      process.stdout.write(`${ATTACH_USAGE}\n`);
+      await write(ATTACH_USAGE);
       return AttachExit.OK;
     }
     const { url, result } = await solveOverCdp(args.cdp, { urlContains: args.urlContains });
-    print({ solved: result.isSolved, url, verdicts: result.verdicts });
+    await print({ solved: result.isSolved, url: shownUrl(url), verdicts: result.verdicts });
     return result.isSolved ? AttachExit.OK : AttachExit.FAILURE;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof CaptchaKrakenAPIError) {
-      print({ solved: false, error: message, code: error.code ?? null, resolutionUrl: error.resolutionUrl ?? null });
+      await print({ solved: false, error: message, code: error.code ?? null, resolutionUrl: error.resolutionUrl ?? null });
       return AttachExit.API_ERROR;
     }
-    print({ solved: false, error: message });
+    await print({ solved: false, error: message });
     return AttachExit.FAILURE;
   } finally {
     console.log = log;

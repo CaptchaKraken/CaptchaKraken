@@ -11,6 +11,7 @@ import Module from 'node:module';
 
 import { solveOverCdp } from './attach';
 import { AttachExit, runAttach } from './attach-cli';
+import { CaptchaKrakenSolver } from './solver';
 
 type Loader = (request: string, parent: unknown, isMain: boolean) => unknown;
 const loader = Module as unknown as { _load: Loader };
@@ -44,7 +45,11 @@ async function captured<T>(body: () => Promise<T>): Promise<{ value: T; stdout: 
   const err: string[] = [];
   const write = process.stdout.write.bind(process.stdout);
   const error = console.error;
-  process.stdout.write = ((chunk: string) => { out.push(String(chunk)); return true; }) as typeof process.stdout.write;
+  // Late, as a full pipe is: a caller that does not wait for its write has returned before the line is out.
+  process.stdout.write = ((chunk: string, done?: () => void) => {
+    setTimeout(() => { out.push(String(chunk)); done?.(); }, 5);
+    return false;
+  }) as typeof process.stdout.write;
   console.error = (...args: unknown[]) => { err.push(args.join(' ')); };
   try {
     const value = await body();
@@ -78,6 +83,19 @@ test('a failed attach is exactly one JSON line on stdout, and exit 1', async () 
   const lines = stdout.trim().split('\n');
   assert.equal(lines.length, 1);
   assert.deepEqual(JSON.parse(lines[0]), { solved: false, error: 'The browser has no open tabs.' });
+});
+
+test('a solved attach names the tab without its credentials, query or fragment', async () => {
+  const fake = browser(['https://user:pw@shop.example/cart?session=SECRET#SECRET']);
+  const { solve } = CaptchaKrakenSolver.prototype;
+  CaptchaKrakenSolver.prototype.solve = (async () => ({ isSolved: true, verdicts: [] })) as unknown as typeof solve;
+  try {
+    const { value, stdout } = await withPlaywright(fake.playwright, () => captured(() => runAttach(['--cdp', 'http://127.0.0.1:9222'])));
+    assert.equal(value, AttachExit.OK);
+    assert.deepEqual(JSON.parse(stdout), { solved: true, url: 'https://shop.example/cart', verdicts: [] });
+  } finally {
+    CaptchaKrakenSolver.prototype.solve = solve;
+  }
 });
 
 test("the solver's log goes to stderr during an attach, and console.log is itself again after", async () => {

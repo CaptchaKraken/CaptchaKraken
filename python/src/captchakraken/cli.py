@@ -350,7 +350,7 @@ def _attach(args):
     """
     import contextlib
 
-    from .attach import solve_over_cdp
+    from .attach import shown_url, solve_over_cdp
 
     parser = argparse.ArgumentParser(prog="captchakraken attach")
     parser.add_argument("--cdp", required=True)
@@ -373,7 +373,7 @@ def _attach(args):
     except Exception as e:
         emit({"solved": False, "error": str(e)}, 1)
     verdicts = [{"vendor": v.vendor.value, "verdict": v.verdict.value} for v in attached.result.verdicts]
-    emit({"solved": attached.result.is_solved, "url": attached.url, "verdicts": verdicts},
+    emit({"solved": attached.result.is_solved, "url": shown_url(attached.url), "verdicts": verdicts},
          0 if attached.result.is_solved else 1)
 
 

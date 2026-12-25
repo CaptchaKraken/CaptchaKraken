@@ -15,7 +15,7 @@ export interface AttachOptions {
 }
 
 export interface AttachResult {
-  /** The URL of the tab that was solved. */
+  /** The whole URL of the tab that was solved, query included. */
   url: string;
   result: SolveResult;
 }
@@ -29,16 +29,21 @@ interface CdpConnector {
   connectOverCDP(endpointURL: string): Promise<CdpBrowser>;
 }
 
+/** These carry a document or a script in the URL itself, so nothing past the scheme is shown. */
+const INLINE_SCHEMES = new Set(['data:', 'javascript:', 'blob:']);
+
 /**
- * A tab as an error shows it: scheme, host and path. Query strings and fragments carry session ids and tokens, and
- * the tabs listed may be ones the caller never opened (an agent attached to a person's own browser).
+ * A tab as an error or `attach`'s answer shows it: scheme, host and path. Credentials, query strings and fragments
+ * carry session ids and tokens, and the tabs listed may be ones the caller never opened (an agent attached to a
+ * person's own browser).
  */
 export function shownUrl(url: string): string {
   try {
     const parsed = new URL(url);
+    if (INLINE_SCHEMES.has(parsed.protocol)) return `${parsed.protocol}[hidden]`;
     return parsed.host ? `${parsed.protocol}//${parsed.host}${parsed.pathname}` : `${parsed.protocol}${parsed.pathname}`;
   } catch {
-    return url.split(/[?#]/)[0];
+    return url.split(/[?#]/)[0].replace(/\/\/[^/]*@/, '//');
   }
 }
 

@@ -21,6 +21,27 @@ test('every MCP install line pins the server this repository releases', () => {
   }
 });
 
+// The checks above and below read only the pins that are there, so a command that lost its pin would pass them.
+test('no command that installs the server or runs a shell solve has lost its pin', () => {
+  let installs = 0;
+  let solves = 0;
+  for (const [file, doc] of Object.entries(docs)) {
+    for (const line of doc.split('\n')) {
+      if (/ mcp add captchakraken\b/.test(line)) {
+        installs += 1;
+        assert.match(line, /captchakraken-mcp@\d/, `${file}: ${line}`);
+      }
+      if (/npx .*captchakraken attach/.test(line)) {
+        solves += 1;
+        assert.match(line, / captchakraken@\d/, `${file}: ${line}`);
+        assert.match(line, / playwright-core@\d/, `${file}: ${line}`);
+      }
+    }
+  }
+  assert.ok(installs >= 9, `${installs} install commands found`);
+  assert.ok(solves >= 4, `${solves} shell solves found`);
+});
+
 test('every shell solve runs the same client and Playwright as solve_captcha', () => {
   assert.deepEqual(pins(skill, 'captchakraken'), [SOLVER_VERSION]);
   for (const [file, doc] of Object.entries(docs)) {

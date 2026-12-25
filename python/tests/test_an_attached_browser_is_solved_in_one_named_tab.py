@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from captchakraken.attach import pick_tab
+from captchakraken.attach import pick_tab, shown_url
 
 
 @dataclass(frozen=True)
@@ -82,9 +82,9 @@ def test_a_process_the_solver_starts_cannot_print_ahead_of_the_answer(monkeypatc
     from captchakraken.page_solver import SolveResult
 
     def solve(cdp_url, url_contains=None, config=None):
-        subprocess.run(["echo", "a child's output"], check=True)
+        subprocess.run([sys.executable, "-c", "print(\"a child's output\")"], check=True)
         print("the solver's own log")
-        return attach.AttachResult(url="https://example.com/login",
+        return attach.AttachResult(url="https://user:pw@example.com/login?session=SECRET#SECRET",
                                    result=SolveResult(is_solved=True, final_mouse_position=(0.0, 0.0)))
 
     monkeypatch.setattr(attach, "solve_over_cdp", solve)
@@ -149,6 +149,18 @@ def test_an_error_lists_other_tabs_without_their_query_or_fragment():
         pick_tab(tabs)
     assert "SECRET" not in str(raised.value) and "pw@" not in str(raised.value)
     assert str(raised.value).endswith("Open tabs: https://bank.example/account, about:blank, chrome://newtab/.")
+
+
+def test_a_tab_whose_url_is_itself_a_document_or_a_script_shows_only_its_scheme():
+    assert shown_url("data:text/html,<p>SECRET</p>") == "data:[hidden]"
+    assert shown_url(" \0DATA:text/html,SECRET") == "data:[hidden]"
+    assert shown_url("javascript:SECRET") == "javascript:[hidden]"
+    assert shown_url("blob:https://a.test/SECRET") == "blob:[hidden]"
+
+
+def test_a_url_that_does_not_parse_is_shown_without_its_credentials_too():
+    assert shown_url("https://user:pw@host:bad/path?token=SECRET") == "https://host:bad/path"
+    assert shown_url("https://user:pw@[bad/path?token=SECRET") == "[unreadable URL]"
 
 
 def test_a_refused_connection_is_one_json_line_carrying_the_reason(monkeypatch, capfd):

@@ -23,9 +23,19 @@ class AttachResult:
     result: SolveResult
 
 
+# These carry a document or a script in the URL itself, so nothing past the scheme is shown.
+_INLINE_SCHEMES = {"data", "javascript", "blob"}
+
+
 def shown_url(url: str) -> str:
-    """A tab as an error shows it: scheme, host and path, never the query or fragment, which carry tokens."""
-    parts = urlsplit(url)
+    """A tab as an error or `attach`'s answer shows it: scheme, host and path, never the credentials, query or
+    fragment, which carry tokens."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "[unreadable URL]"
+    if parts.scheme in _INLINE_SCHEMES:
+        return f"{parts.scheme}:[hidden]"
     host = parts.netloc.rsplit("@", 1)[-1]
     return f"{parts.scheme}://{host}{parts.path}" if host else f"{parts.scheme}:{parts.path}" if parts.scheme else parts.path
 

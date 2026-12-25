@@ -41,7 +41,7 @@ MCP support installed (`pip install "hermes-agent[mcp]"`), and `/reload mcp` loa
 that is already running. Its `--args` takes no dashed flag, which is why `npm_config_yes=true` stands in for
 `npx -y`.
 
-Then get a key, once:
+Then get a key for the hosted API, once. Skip this if the user runs the model on their own GPU:
 
 1. Call `sign_in`. It returns a link and a code. **A human opens the link and approves with GitHub.** New
    accounts get free trial credits. If it says it is still waiting, call it again.
@@ -94,9 +94,10 @@ gives the same `captchakraken attach` command in Python.
 
 ## Cost
 
-Checkbox and Turnstile captchas are free. Image puzzles cost $0.30 per 1,000 model responses, and a
-captcha usually takes one or two. Each solve has a spending cap, which `get_pricing` states. `get_balance` and
-`get_usage` show what has been spent, and `get_topup_link` returns a page where the user can add credit.
+Checkbox and Turnstile captchas are free. Image puzzles cost $0.30 per 1,000 model responses and
+animated ones $1.00 per 1,000, and a captcha usually takes one or two. Each solve has a spending cap, which
+`get_pricing` states. `get_balance` and `get_usage` show what has been spent, and `get_topup_link` returns a
+page where the user can add credit.
 Nothing charges a card without the user.
 
 The model can also run on the user's own NVIDIA GPU instead of the hosted API:

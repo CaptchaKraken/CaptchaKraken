@@ -97,8 +97,8 @@ and the balance would stop being a bound on the damage. Either can be revoked
 from the dashboard.
 
 Nothing here charges a card. `get_topup_link` returns a URL; a person clicks
-it, on a page Stripe hosts. `solve_captcha` spends credits already bought, as
-any use of a key does.
+it, on a page Stripe hosts. `solve_captcha` spends credits already on the
+account, as any use of a key does; checkbox and Turnstile solves are free.
 
 ## Where the credentials live
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { pickTab } from './attach';
+import { pickTab, shownUrl } from './attach';
 import { parseAttachArgs } from './attach-cli';
 
 const tab = (url: string) => ({ url: () => url });
@@ -48,12 +48,23 @@ test('attach refuses an option it does not know rather than ignoring it', () => 
 });
 
 test("an error lists other tabs without their query or fragment, which can carry a person's tokens", () => {
-  const tabs = [tab('https://bank.example/account?session=SECRET#token=SECRET'), tab('about:blank'), tab('chrome://newtab/')];
+  const tabs = [tab('https://user:pw@bank.example/account?session=SECRET#token=SECRET'), tab('about:blank'), tab('chrome://newtab/')];
   assert.throws(() => pickTab(tabs), (error: Error) => {
-    assert.doesNotMatch(error.message, /SECRET/);
+    assert.doesNotMatch(error.message, /SECRET|pw@/);
     assert.match(error.message, /Open tabs: https:\/\/bank\.example\/account, about:blank, chrome:\/\/newtab\/\.$/);
     return true;
   });
+});
+
+test('a tab whose URL is itself a document or a script shows only its scheme', () => {
+  assert.equal(shownUrl('data:text/html,<p>SECRET</p>'), 'data:[hidden]');
+  assert.equal(shownUrl(' \0DATA:text/html,SECRET'), 'data:[hidden]');
+  assert.equal(shownUrl('javascript:SECRET'), 'javascript:[hidden]');
+  assert.equal(shownUrl('blob:https://a.test/SECRET'), 'blob:[hidden]');
+});
+
+test('a URL that does not parse is shown without its credentials too', () => {
+  assert.equal(shownUrl('https://user:pw@host:bad/path?token=SECRET'), 'https://host:bad/path');
 });
 
 test('a tab is still matched against its whole URL, query included', () => {
