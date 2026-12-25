@@ -148,6 +148,28 @@ def test_a_cancelled_solve_stops_touching_the_page() -> None:
     asyncio.run(_with_page(body))
 
 
+def test_a_cancel_is_not_swallowed_by_a_driver_that_survives_page_errors() -> None:
+    async def body(page: Any) -> None:
+        give_up = time.monotonic() + 5
+
+        def solve(p: Any) -> None:
+            while time.monotonic() < give_up:
+                try:
+                    p.evaluate("() => 1")
+                except Exception:
+                    time.sleep(0.05)
+
+        task = asyncio.create_task(_on_worker(solve, page))
+        await asyncio.sleep(0.3)
+        cancelled_at = time.monotonic()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert time.monotonic() - cancelled_at < 2, "the driver polled on after the cancel"
+
+    asyncio.run(_with_page(body))
+
+
 def test_the_public_methods_answer_on_a_page_with_no_captcha() -> None:
     async def body(page: Any) -> None:
         await page.set_content("<body><p>nothing to solve here</p></body>")

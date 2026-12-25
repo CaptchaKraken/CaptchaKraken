@@ -8,6 +8,7 @@ readable answer (Turnstile, and the rest of the table) is judged by the DOM sign
 from __future__ import annotations
 
 import json
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -253,9 +254,9 @@ def _deals_a_board(url: str) -> Optional[Vendor]:
     return found[0] if found is not None and found[1].read is _url_only else None
 
 
-def _is_a_scripted_request(response: Any) -> bool:
+def _is_scripted(request: Any) -> bool:
     try:
-        return response.request.resource_type in _SCRIPTED_REQUESTS
+        return request.resource_type in _SCRIPTED_REQUESTS
     except Exception:
         return False
 
@@ -275,18 +276,69 @@ class VerdictLog:
         #: What each vendor's network said about its current board: True moves, False is still.
         self._motion: Dict[Vendor, bool] = {}
         self._deals: Dict[Vendor, int] = {}
+        #: Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet.
+        self._unanswered: List[Any] = []
+        #: How many of those requests have been answered.
+        self.replies = 0
+        # The async driver runs each callback on a thread of its own: an answer can be heard before its request,
+        # and two callbacks can run at once.
+        self._answered_since: List[Any] = []
+        self._heard = threading.Lock()
         self._page = page
-        self._attached = False
-        try:
-            page.on("response", self._on_response)
-            self._attached = True
-        except Exception:
-            pass
+        self._listeners: List[Tuple[str, Callable[[Any], None]]] = []
+        # Each on its own: a page that offers only some of these events still has the rest heard.
+        for event, listener in (("response", self._on_response), ("request", self._on_request),
+                                ("requestfailed", self._answered)):
+            try:
+                page.on(event, listener)
+                self._listeners.append((event, listener))
+            except Exception:
+                pass
+        self._attached = any(event == "response" for event, _ in self._listeners)
+
+    def _on_request(self, request: Any) -> None:
+        if not _is_scripted(request):
+            return
+        with self._heard:
+            if request in self._answered_since:
+                self.replies += 1
+            else:
+                self._unanswered.append(request)
+
+    def _answered(self, request: Any) -> None:
+        # By equality: the async driver hands each callback its own view of the same request.
+        with self._heard:
+            # Only the answers of the last moments can still be ahead of their requests.
+            self._answered_since[:] = self._answered_since[-63:] + [request]
+            waiting = [r for r in self._unanswered if r != request]
+            self.replies += len(self._unanswered) - len(waiting)
+            self._unanswered[:] = waiting
+
+    def begin_answer(self) -> None:
+        """The driver is about to act on the widget: what the page asks its server from here on is about that."""
+        with self._heard:
+            self._unanswered.clear()
+            self._answered_since.clear()
+
+    @property
+    def awaiting_reply(self) -> bool:
+        """Whether the page is still waiting for an answer to something it asked after the driver acted."""
+        return bool(self._unanswered)
 
     def _on_response(self, response: Any) -> None:
+        # A verdict being read keeps its request awaited: it stops only once what it said can be read.
+        try:
+            self._read_response(response)
+        finally:
+            try:
+                self._answered(response.request)
+            except Exception:
+                pass
+
+    def _read_response(self, response: Any) -> None:
         try:
             url, status = response.url, response.status
-            if _is_a_scripted_request(response):
+            if _is_scripted(getattr(response, "request", None)):
                 self.exchanges += 1
             dealt = _deals_a_board(url)
             if dealt is not None:
@@ -349,8 +401,8 @@ class VerdictLog:
                      if v.verdict in (Verdict.ACCEPTED, Verdict.REJECTED)), None)
 
     def close(self) -> None:
-        if self._attached:
+        for event, listener in self._listeners:
             try:
-                self._page.remove_listener("response", self._on_response)
+                self._page.remove_listener(event, listener)
             except Exception:
                 pass

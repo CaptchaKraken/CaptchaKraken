@@ -62,6 +62,7 @@ number of boards per challenge, so it is timed per board.
 | **Tencent, Lemin, Prosopo** | Slide, cropped-image and grid flows |
 | **BotDetect, MTCaptcha, Yandex** | Distorted text — read and typed, not clicked |
 | **Cloudflare Turnstile** | Via the checkbox flow (free on the hosted API) |
+| **ALTCHA** v2 + v3 | The toggle or checkbox (free on the hosted API), and the image code — read and typed |
 
 **44 puzzle types**, driven end to end in CI against generated fixtures on both
 the TypeScript and Python ports. Animated challenges are recorded, sliced into

@@ -55,6 +55,9 @@ class FakeElement:
     def is_visible(self) -> bool:
         return self._visible
 
+    def evaluate(self, _expression):
+        return -1  # `minLength` of a text box that sets none
+
     def bounding_box(self) -> Dict[str, float]:
         return self._box
 

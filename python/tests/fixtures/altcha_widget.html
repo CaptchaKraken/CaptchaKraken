@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- ALTCHA v3's markup and states (altcha 3.9.2), with a timer in place of the proof of work.
+     ?code=1 asks for a code after it, ?onload=1 starts without a click, ?work=MS is how long it takes. -->
+<style>
+  .altcha { width: 260px; padding: 16px; border: 1px solid #ccc }
+  .altcha-code-challenge { width: 260px; padding: 12px }
+  .altcha-code-challenge-image { display: block; width: 250px; height: 50px; background: #ddd }
+</style>
+<form id="host" onsubmit="return false">
+  <input name="username" type="text">
+  <div class="altcha" data-state="unverified">
+    <div class="altcha-switch"><input type="checkbox" id="box"></div><label for="box">I'm not a robot</label>
+    <input type="hidden" name="altcha">
+  </div>
+  <button type="submit" id="send">Submit</button>
+</form>
+<script>
+  const q = new URLSearchParams(location.search);
+  const widget = document.querySelector('.altcha'), box = document.querySelector('#box'), payload = document.querySelector('[name=altcha]');
+  window.seen = { started: 0, answers: [] };
+  let working;
+  const state = (s) => { widget.dataset.state = s; box.checked = s === 'verified'; };
+  const closeCode = () => document.querySelector('.altcha-code-challenge')?.remove();
+  function verify() {
+    window.seen.started++;
+    closeCode();
+    state('verifying');
+    working = setTimeout(() => {
+      payload.value = 'proof';
+      if (!q.get('code')) return state('verified');
+      state('code');
+      document.body.insertAdjacentHTML('beforeend', `<div class="altcha-code-challenge"><form data-code-challenge="true">
+        <p class="altcha-code-challenge-text">To confirm you're not a robot, enter the code from the image below.</p>
+        <img class="altcha-code-challenge-image" alt="">
+        <div class="altcha-code-challenge-row">
+          <input type="text" class="altcha-input" autocomplete="off" minlength="5" maxlength="5" required>
+          <button type="button" class="altcha-button" id="audio">a</button>
+          <button type="button" class="altcha-button" id="reload">r</button></div>
+        <div class="altcha-code-challenge-buttons">
+          <button type="submit" class="altcha-button">Überprüfen</button>
+          <button type="button" class="altcha-button" id="cancel">Abbrechen</button></div></form></div>`);
+      document.querySelector('#reload').onclick = verify;
+      document.querySelector('[data-code-challenge]').onsubmit = (e) => {
+        e.preventDefault();
+        const code = document.querySelector('.altcha-input').value;
+        window.seen.answers.push(code);
+        closeCode();
+        state(code === 'AB3DE' ? 'verified' : 'error');
+      };
+    }, Number(q.get('work') ?? 50));
+  }
+  box.onchange = () => {
+    if (widget.dataset.state === 'verifying' || widget.dataset.state === 'verified') { clearTimeout(working); state('unverified'); }
+    else verify();
+  };
+  if (q.get('onload')) verify();
+</script>

@@ -1,10 +1,11 @@
 {
   "python": {
-    "version": "5.3.0",
+    "version": "5.4.0",
     "exports": [
       "ActionKind",
       "AsyncCaptchaWatcher",
       "AsyncPageSolver",
+      "AttachResult",
       "CaptchaAction",
       "CaptchaKrakenAPIError",
       "CaptchaSolveError",
@@ -39,7 +40,8 @@
       "load_config",
       "solve_captcha",
       "solve_captcha_on_page",
-      "solve_captcha_on_page_async"
+      "solve_captcha_on_page_async",
+      "solve_over_cdp"
     ],
     "signatures": {
       "solve_captcha": "(media_path, instruction='', *, puzzle_source=<Vendor.UNKNOWN: 'unknown'>, retry_mode=None, text_mode=False, **kwargs)",
@@ -51,6 +53,7 @@
       "PageSolver.solve": "(self, page)",
       "PageSolver.watch": "(self, page, **options)",
       "solve_captcha_on_page": "(page, **kwargs)",
+      "solve_over_cdp": "(cdp_url, url_contains=None, config=None)",
       "CaptchaKrakenAPIError.__init__": "(self, message, *, status=None, code=None, resolution_url=None, retry_after_seconds=None)",
       "humanize.resolve": "(config)"
     },
@@ -164,6 +167,7 @@
   "cli": {
     "entry_point": "captchakraken = captchakraken.cli:main",
     "subcommands": [
+      "attach",
       "board-painted",
       "check-movement",
       "demo",
@@ -498,6 +502,7 @@
       "Verdict",
       "fromPuppeteer",
       "loadConfig",
+      "solveOverCdp",
       "watchPage"
     ],
     "humanization_modes": [
@@ -652,6 +657,15 @@
       "sign_out": {
         "properties": [],
         "required": []
+      },
+      "solve_captcha": {
+        "properties": [
+          "cdp_url",
+          "url_contains"
+        ],
+        "required": [
+          "cdp_url"
+        ]
       }
     }
   }

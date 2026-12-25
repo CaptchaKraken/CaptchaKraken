@@ -92,6 +92,7 @@ def surface() -> dict:
                 "PageSolver.solve": _sig(captchakraken.PageSolver.solve),
                 "PageSolver.watch": _sig(captchakraken.PageSolver.watch),
                 "solve_captcha_on_page": _sig(captchakraken.solve_captcha_on_page),
+                "solve_over_cdp": _sig(captchakraken.solve_over_cdp),
                 "CaptchaKrakenAPIError.__init__": _sig(errors.CaptchaKrakenAPIError.__init__),
                 "humanize.resolve": _sig(humanize.resolve),
             },

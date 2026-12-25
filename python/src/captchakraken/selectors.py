@@ -84,6 +84,8 @@ class VendorSelectors:
     # Some of this vendor's click puzzles ask for an order ("click these in turn"), and the model lists those targets
     # in that order. Unset, a click's targets are a selection, pressed nearest the pointer first.
     ordered_clicks: bool = False
+    # On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.
+    busy: Sequence[str] = ()
 
 
 #: The default config: the repository's own `captchakraken.config.json` when this package runs from a checkout, so an

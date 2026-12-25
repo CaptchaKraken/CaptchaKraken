@@ -6,7 +6,7 @@
  * readable answer (Turnstile, and the rest of the table) is judged by the DOM signals in the driver instead.
  */
 import { Verdict, Vendor } from './kinds';
-import type { PlaywrightPage, PlaywrightResponse } from './playwright-types';
+import type { PlaywrightPage, PlaywrightRequest, PlaywrightResponse } from './playwright-types';
 
 // The vendors' own HTTP refusal: hCaptcha's frame words a 429 as "Your computer or network has sent too many requests".
 const TOO_MANY_REQUESTS = 429;
@@ -238,6 +238,14 @@ function dealsABoard(url: string): Vendor | null {
 
 const SCRIPTED_REQUESTS = new Set(['xhr', 'fetch', 'script']);
 
+function isScripted(request: PlaywrightRequest | undefined): boolean {
+  try {
+    return SCRIPTED_REQUESTS.has(request?.resourceType?.() ?? '');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Every verdict the page's network carries while a solve runs.
  *
@@ -251,10 +259,28 @@ export class VerdictLog {
   readonly listening: boolean;
   private read = 0;
   private pending: Promise<void>[] = [];
+  /** Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet. */
+  private readonly unanswered = new Set<PlaywrightRequest>();
+  /** How many of those requests have been answered. */
+  replies = 0;
+  private readonly onRequest = (request: PlaywrightRequest): void => {
+    if (isScripted(request)) this.unanswered.add(request);
+  };
+  private readonly answered = (request: PlaywrightRequest | undefined): void => {
+    if (request && this.unanswered.delete(request)) this.replies++;
+  };
   private readonly listener = (response: PlaywrightResponse): void => {
+    let request: PlaywrightRequest | undefined;
+    try { request = response.request?.(); } catch { /* a response that will not name its request answers none */ }
+    // A verdict being read keeps its request awaited: it stops only once what it said can be read.
+    if (!this.hear(response, request)) this.answered(request);
+  };
+
+  /** Reads one response; true when its body is still being read, which then answers the request itself. */
+  private hear(response: PlaywrightResponse, request: PlaywrightRequest | undefined): boolean {
     const url = response.url();
     const status = response.status();
-    if (SCRIPTED_REQUESTS.has(response.request?.().resourceType?.() ?? '')) this.exchanges++;
+    if (isScripted(request)) this.exchanges++;
     const dealt = dealsABoard(url);
     // At once, not when the body lands: the new board's own file can arrive first.
     if (dealt) {
@@ -263,7 +289,7 @@ export class VerdictLog {
     }
     const found = motionSignalFor(url);
     const judged = endpointFor(url) !== null;
-    if (!judged && !found) return;
+    if (!judged && !found) return false;
     if (found && status >= 200 && status < 300 && !found.signal.needsBody) {
       let contentType = '';
       try { contentType = response.headers?.()['content-type'] ?? ''; } catch { /* no header, no hint */ }
@@ -272,7 +298,7 @@ export class VerdictLog {
     const needsBody = judged || (found?.signal.needsBody ?? false);
     // A body read for an earlier deal must not describe a board that has since been replaced.
     const deal = found ? this.deals.get(found.vendor) ?? 0 : 0;
-    if (!needsBody) return;
+    if (!needsBody) return false;
     const body = status === TOO_MANY_REQUESTS ? Promise.resolve('') : response.text();
     this.pending.push(body.then((text) => {
       if (found?.signal.needsBody && status >= 200 && status < 300 && (this.deals.get(found.vendor) ?? 0) === deal) {
@@ -280,8 +306,19 @@ export class VerdictLog {
       }
       const verdict = readVerdict(url, status, text);
       if (verdict) this.verdicts.push(verdict);
-    }).catch(() => {}));
-  };
+    }).catch(() => {}).then(() => this.answered(request)));
+    return true;
+  }
+
+  /** The driver is about to act on the widget: what the page asks its server from here on is about that. */
+  beginAnswer(): void {
+    this.unanswered.clear();
+  }
+
+  /** Whether the page is still waiting for an answer to something it asked after the driver acted. */
+  get awaitingReply(): boolean {
+    return this.unanswered.size > 0;
+  }
   /** What each vendor's network said about its current board: true moves, false is still. */
   private readonly motion = new Map<Vendor, boolean>();
   private readonly deals = new Map<Vendor, number>();
@@ -316,6 +353,8 @@ export class VerdictLog {
   constructor(private readonly page: PlaywrightPage) {
     this.listening = typeof page.on === 'function';
     page.on?.('response', this.listener);
+    page.on?.('request', this.onRequest);
+    page.on?.('requestfailed', this.answered);
   }
 
   /** The verdicts that arrived since the last call, once every body already on the wire has been read. */
@@ -334,6 +373,8 @@ export class VerdictLog {
 
   async close(): Promise<void> {
     this.page.off?.('response', this.listener);
+    this.page.off?.('request', this.onRequest);
+    this.page.off?.('requestfailed', this.answered);
     await Promise.all(this.pending.splice(0));
   }
 }

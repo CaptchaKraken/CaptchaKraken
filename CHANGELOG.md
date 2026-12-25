@@ -3,7 +3,62 @@
 All notable changes to CaptchaKraken are documented here. This project follows
 semantic versioning; v2 is a major, **breaking** release.
 
-## [Unreleased]
+## [5.4.0] - 2026-12-24
+
+### Added
+
+- **Solve in a browser something else drives.** `solveOverCdp(cdpUrl)` in
+  TypeScript and `solve_over_cdp(cdp_url)` in Python attach to a running
+  Chromium over the Chrome DevTools Protocol, solve the captcha in one of its
+  tabs, and detach, leaving the browser and the tab open with nothing cleared.
+  `urlContains` (`url_contains` in Python, `--url-contains` on the command
+  line) picks the tab when several are open; an ambiguous one is an error
+  listing them by scheme, host and path. `captchakraken attach --cdp <url>` does the same from a
+  shell and prints one line of JSON, which names the solved tab the same way. TypeScript needs `playwright-core`, now an
+  optional peer dependency; Python needs the new `captchakraken[attach]` extra.
+- **`solve_captcha` in the MCP server** (captchakraken-mcp 0.2.0). An agent
+  that drives a browser (OpenClaw, Hermes, Claude Code) passes that browser's
+  CDP URL and gets the captcha solved. The server is listed in the MCP Registry
+  as `io.github.CaptchaKraken/captchakraken`.
+- **An agent skill**, `skills/captchakraken/SKILL.md`, for OpenClaw and Hermes:
+  when to call `solve_captcha` and where each agent's browser endpoint comes
+  from.
+
+- **ALTCHA, v2 and v3.** The toggle or checkbox is clicked once and its proof of
+  work waited out, with no model call. When the site also asks for the code in
+  an image, the code is read and typed, for one model response per image. A
+  refused code is answered again on a new one.
+  ([#137](https://github.com/CaptchaKraken/CaptchaKraken/issues/137))
+
+### Fixed
+
+- **The Python package installs in a fresh environment again.** It pinned
+  `av==18.1.0`, which was withdrawn from PyPI, so a resolver that honours
+  withdrawn releases could not install it. The pin is now `av==18.1.1`.
+- **Cancelling an `AsyncPageSolver` solve stops it at once.** The driver's
+  handling of failed page calls swallowed the cancellation, so a cancelled
+  solve could go on polling for up to 13 seconds, and the solver's next solve
+  waited for it.
+- **A solve the vendor accepted during the last loop is reported solved.** A
+  slow vendor closes its widget seconds after the answer. When that happened
+  inside the final solve loop, both drivers reported "still detected after 6
+  solve loops" without looking at the page again. A paged puzzle, which spends
+  most of its loops walking to the matching screen, was the one that lost
+  solves this way.
+- **A slow answer check is waited for, not answered twice.** Each solve loop
+  gave the vendor one second to judge an answer. On a slow network or proxy
+  the check takes longer, and the next loop then started on a widget that had
+  not been judged: selected grid tiles were clicked again, which unselects
+  them, and a released slider was slid a second time. Both drivers now watch
+  the page's own requests. While one sent after the answer is unanswered, the
+  loop waits for it, for at most `postSubmitChangeTimeoutMs` /
+  `post_submit_change_timeout_ms` (4 seconds by default). Every reply then gets
+  a full second for the widget to act on it, so a board that has just been
+  accepted is not clicked again while it closes.
+
+- **A typed answer the text box is too short for deals a new picture.** The
+  browser refuses to send a code shorter than the box's `minlength`, so the
+  same picture was asked about again until the solve gave up.
 
 ## [5.3.0] - 2026-12-11
 

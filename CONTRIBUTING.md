@@ -186,9 +186,10 @@ requirements → one agent.
 
 ## Dev setup
 
-One repo, two published ports plus an account server: `js/` (TypeScript browser
+One repo, two published ports plus an MCP server: `js/` (TypeScript browser
 driver → npm `captchakraken`), `python/` (the engine and `captchakraken` CLI →
-PyPI), and `mcp/` (→ npm `captchakraken-mcp`).
+PyPI), and `mcp/` (→ npm `captchakraken-mcp` and the MCP Registry). `skills/`
+holds the agent skill, published to skill hubs by hand.
 
 ```bash
 git clone git@github.com:CaptchaKraken/CaptchaKraken.git
@@ -252,9 +253,9 @@ node scripts/copy-python.mjs      # bundles the engine the driver shells out to
 npx tsc --noEmit -p tsconfig.json
 npm test
 
-# MCP server: type-check, build, and prove it answers a handshake
+# MCP server: type-check, build and unit tests, then prove it answers a handshake
 cd mcp
-npx tsc --noEmit -p tsconfig.json && npm run build
+npx tsc --noEmit -p tsconfig.json && npm test
 node ../.github/scripts/mcp-smoke.mjs node dist/index.js
 ```
 
@@ -268,8 +269,8 @@ cd js && npm run coverage                   # floor in .c8rc.json
 
 Both floors are set at what the suites measure today, not at a number we would
 like: a gate that is red the day it lands teaches people to route around it. They
-go up, never down. `mcp/` has no test suite — its checks are a type-check, a
-build and an MCP handshake — so it has no coverage floor and no coverage number.
+go up, never down. `mcp/` has only a few unit tests beside its type-check, build
+and MCP handshake, so it has no coverage floor and no coverage number.
 
 **3. A driver gate.** Both shipped ports are driven end to end through a real
 browser against a fixture suite, and the result comes back as the

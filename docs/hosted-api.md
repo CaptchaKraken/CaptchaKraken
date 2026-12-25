@@ -96,8 +96,8 @@ Full examples for every browser framework are in [Usage](./usage.md).
 
 | What | Credits per response | Price |
 |---|---|---|
-| reCAPTCHA checkbox, Cloudflare Turnstile | 0 | **Free** |
-| Image response — grids, click, drag | 3 | $0.30 per 1,000 |
+| reCAPTCHA checkbox, Cloudflare Turnstile, ALTCHA toggle | 0 | **Free** |
+| Image response — grids, click, drag, text | 3 | $0.30 per 1,000 |
 | Video response | 10 | $1.00 per 1,000 |
 
 10,000 credits = $1.00. Credit packs are $10, $25, and $100.

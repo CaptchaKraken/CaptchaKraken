@@ -24,6 +24,7 @@ export const Vendor = {
   PROTON: 'proton',
   DATADOME: 'datadome',
   CYBERSIARA: 'cybersiara',
+  ALTCHA: 'altcha',
   UNKNOWN: 'unknown',
 } as const;
 export type Vendor = (typeof Vendor)[keyof typeof Vendor];

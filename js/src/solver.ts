@@ -696,6 +696,28 @@ export class CaptchaKrakenSolver {
     let pendingRetryMode: RetryMode | null = null;
     let hasInteracted = false;
 
+    // Whether the vendor has taken an answer, and the widget still up if it has not. Asked before every round and
+    // once after the last: a round that failed says nothing about the board, and the last one has no next round to read it.
+    const answerTaken = async (): Promise<{ taken: boolean; widget: Widget | null }> => {
+      const said = await this.vendorVerdict();
+      if (said === Verdict.ACCEPTED) {
+        console.log('[verdict] the vendor accepted the answer; finishing.');
+        return { taken: true, widget: null };
+      }
+      if (said === Verdict.BLOCKED) throw blocked('its server answered 429');
+      if (hasInteracted && await this.isCaptchaSolved(page)) {
+        console.log('Vendor reports solved; returning without another detect pass.');
+        return { taken: true, widget: null };
+      }
+      const widget = await this.ph(Phase.DETECT, () => this.detectCaptcha(page));
+      // A widget that vanished right after the vendor refused the answer was not solved.
+      if (!widget && hasInteracted && verdicts.decisive() !== Verdict.REJECTED) {
+        console.log('No supported captcha found (post-interaction); considering solved.');
+        return { taken: true, widget: null };
+      }
+      return { taken: false, widget };
+    };
+
     for (let attempt = 1; attempt <= maxSolveLoops; attempt++) {
       const budgetMs = overallSolveTimeoutMs + this.videoBudgetMs;
       this.solveDeadlineAt = start + budgetMs;
@@ -703,24 +725,10 @@ export class CaptchaKrakenSolver {
         throw new Error(`Captcha solve timed out after ${budgetMs}ms (attempt ${attempt}/${maxSolveLoops})`
           + (this.videoBudgetMs ? `, including ${this.videoBudgetMs}ms granted for recording an animated challenge` : '') + '.');
       }
-      const said = await this.vendorVerdict();
-      if (said === Verdict.ACCEPTED) {
-        console.log('[verdict] the vendor accepted the answer; finishing.');
-        return done();
-      }
-      if (said === Verdict.BLOCKED) throw blocked('its server answered 429');
-      if (hasInteracted && await this.isCaptchaSolved(page)) {
-        console.log('Vendor reports solved; returning without another detect pass.');
-        return done();
-      }
-
-      let widget = await this.ph(Phase.DETECT, () => this.detectCaptcha(page));
+      const state = await answerTaken();
+      if (state.taken) return done();
+      let widget = state.widget;
       if (!widget) {
-        // A widget that vanished right after the vendor refused the answer was not solved.
-        if (hasInteracted && verdicts.decisive() !== Verdict.REJECTED) {
-          console.log('No supported captcha found (post-interaction); considering solved.');
-          return done();
-        }
         const waitedFrom = Date.now();
         widget = await this.ph(Phase.DETECT, () => this.awaitWidget(page, detectionTimeoutMs));
         // The budget is for solving; the page drawing its widget is not charged to it.
@@ -784,14 +792,24 @@ export class CaptchaKrakenSolver {
       // hCaptcha keeps its iframe visible ~2s while verifying, which read as a fresh puzzle and burned ~18s. A round that
       // performed nothing gave the page nothing to react to, so it looks once and goes on: waiting there cost every
       // refused or repeated answer the full window.
+      //
+      // A request the page sent after the answer began, and that nothing has answered, is the judgement still on
+      // its way. The window does not close on it: the round holds until it is answered, for no longer than
+      // `postSubmitChangeTimeoutMs`, and every answer gets a full window from when it lands, because the widget
+      // has only now heard it: one that landed just before the window closed left the widget no time to go, and
+      // the next round clicked a board already accepted. Starting the next round instead re-pressed a selection the
+      // vendor was still judging, which unselects it.
       const settleMs = didInteract ? (cfg.postSolveOutcomeTimeoutMs ?? 1000) : 0;
-      const deadline = Date.now() + settleMs;
+      let deadline = Date.now() + settleMs;
+      const ceiling = deadline + (cfg.postSubmitChangeTimeoutMs ?? 4000);
+      let held = false;
+      let replies = verdicts.replies;
       const verdictT0 = Date.now();
       let solved = false;
       let roundSaid: Verdict | null = null;
       let widgetGone = 0;
       let looked = false;
-      while (!looked || Date.now() < deadline) {
+      while (!looked || held || Date.now() < deadline) {
         looked = true;
         roundSaid = (await this.vendorVerdict()) ?? roundSaid;
         if (roundSaid === Verdict.ACCEPTED || roundSaid === Verdict.BLOCKED) { solved = roundSaid === Verdict.ACCEPTED; break; }
@@ -819,6 +837,13 @@ export class CaptchaKrakenSolver {
           break;
         }
         await delay(cfg.postSolveOutcomePollMs ?? 75);
+        // Asked again here, not only before the look: a look takes long enough for the page to send its request,
+        // or to get its answer, while it runs.
+        if (didInteract && verdicts.replies !== replies && Date.now() < ceiling) {
+          deadline = Date.now() + settleMs;
+          replies = verdicts.replies;
+        }
+        held = didInteract && verdicts.awaitingReply && deadline <= Date.now() && Date.now() < ceiling;
       }
       this.budget?.add(didInteract ? Phase.AWAIT_VERDICT : Phase.POST_SUBMIT_DELAY, Date.now() - verdictT0);
       if (solved) {
@@ -859,6 +884,7 @@ export class CaptchaKrakenSolver {
       }
     }
 
+    if ((await answerTaken()).taken) return done();
     const last = lastFailure as { message: string; unsupported: boolean } | null;
     const usage = ` Total usage: ${JSON.stringify(aggregateTokenUsage(cumulativeTokenUsage))}`;
     if (last?.unsupported) throw new Error(`${last.message} (after ${maxSolveLoops} solve loops).${usage}`);
@@ -954,6 +980,7 @@ export class CaptchaKrakenSolver {
     let scope: Scope = frame ?? widget.at;
 
     if (frameRole === FrameRole.CHECKBOX) {
+      this.verdicts?.beginAnswer();
       await this.clickCheckbox(page, widget, frame);
       return { didInteract: true, tokenUsage: [] };
     }
@@ -1216,6 +1243,7 @@ export class CaptchaKrakenSolver {
       // Stop filming before we touch it. Everything from here to the vendor's verdict is our own answer
       // landing, and a frame of the board wearing our clicks is not a screen the board ever showed.
       this.animatedFilm?.pause();
+      this.verdicts?.beginAnswer();
 
       for (const action of actionList) {
         if (action.action === ActionKind.CLICK) {
@@ -1255,14 +1283,14 @@ export class CaptchaKrakenSolver {
             this.sel.selectors[widget.vendor].holdCompletes ?? false);
           performedAction = slid = true;
           await this.emitStep(captchaElement, SolveStage.HOLD, completed ? 'held until the widget completed' : 'released the hold at the cap', puzzleSource, frameRole, attempt, { action });
-        } else if (action.action === ActionKind.TYPE) {
+        } else if (action.action === ActionKind.TYPE && !(await this.answerTooShort(scope, action as TypeAction, widget.at))) {
           if (await this.executeType(page, scope, action as TypeAction, widget.at)) {
             performedAction = answered = typed = true;
             await this.emitStep(captchaElement, SolveStage.TYPE, 'typed the code', puzzleSource, frameRole, attempt, { action });
           }
-        } else if (action.action === ActionKind.REFRESH) {
+        } else if (action.action === ActionKind.REFRESH || action.action === ActionKind.TYPE) {
           // Nothing after a refresh, Verify included, belongs to the board it replaces.
-          const refreshed = await this.executeRefresh(page, captchaElement, scope, action as RefreshAction, elementBox);
+          const refreshed = await this.executeRefresh(page, captchaElement, scope, { ...action, action: ActionKind.REFRESH } as RefreshAction, elementBox);
           if (refreshed) await this.emitStep(captchaElement, SolveStage.REFRESH, 'asked for a new puzzle', puzzleSource, frameRole, attempt, { action });
           return { didInteract: refreshed, tokenUsage: allTokenUsage };
         } else if (action.action === ActionKind.WAIT && (action as any).duration_ms > 0) {
@@ -1313,8 +1341,16 @@ export class CaptchaKrakenSolver {
       await this.performSmoothMove(page, ...at);
     }
     await this.human.pause(PauseKind.BETWEEN);
-    await this.gesture(() => this.human.click(page, this.human.at));
-    await this.awaitWhatTheCheckboxOpened(page);
+    // Asked with the pointer already there: a widget that starts itself can do so while the hand is on its way.
+    if (!(await this.checkboxBusy(page, widget.vendor))) await this.gesture(() => this.human.click(page, this.human.at));
+    await this.awaitWhatTheCheckboxOpened(page, widget.vendor);
+  }
+
+  /** The checkbox is working by itself (ALTCHA's proof of work) or has just passed; a click now would reset it. */
+  private async checkboxBusy(page: Page, vendor: Vendor): Promise<boolean> {
+    const busy = this.sel.selectors[vendor].busy;
+    if (!busy?.length) return false;
+    return (await visibleIn(await hostScopes(page, this.sel), busy)).length > 0 || this.isCaptchaSolved(page);
   }
 
   /**
@@ -1372,12 +1408,14 @@ export class CaptchaKrakenSolver {
 
   /**
    * A clicked checkbox passes or opens a challenge, and both show in the DOM.
-   * Without this wait the next round found the same checkbox still up and clicked it again.
+   * Without this wait the next round found the same checkbox still up and clicked it again. A busy one is waited out
+   * for as long as the solve has left: how long a proof of work takes is up to the site and this machine.
    */
-  private async awaitWhatTheCheckboxOpened(page: Page): Promise<void> {
+  private async awaitWhatTheCheckboxOpened(page: Page, vendor: Vendor): Promise<void> {
     const deadline = Date.now() + (this.config.postSubmitChangeTimeoutMs ?? 4000);
     await this.ph(Phase.AWAIT_NEXT_ROUND, async () => {
-      while (Date.now() < deadline && !(await this.isCaptchaSolved(page))) {
+      while ((Date.now() < deadline || (Date.now() < this.solveDeadlineAt && await this.checkboxBusy(page, vendor)))
+        && !(await this.isCaptchaSolved(page))) {
         const widget = await this.detectCaptcha(page);
         if (widget?.role !== FrameRole.CHECKBOX) return;
         await delay(this.config.postSolveOutcomePollMs ?? 75);
@@ -1983,6 +2021,7 @@ export class CaptchaKrakenSolver {
         continue;
       }
       const clickedThisRound: number[] = [];
+      this.verdicts?.beginAnswer();
       for (const bbox of this.pressOrder(bboxes, elementBox, Vendor.RECAPTCHA)) {
         const cell = this.bboxToCell(bbox, session.gridBoxes, session.screenshotW, session.screenshotH);
         if (cell != null && clickedThisRound.includes(cell)) {
@@ -3199,6 +3238,15 @@ export class CaptchaKrakenSolver {
     if (inside !== null || !at) return inside;
     const around = await Promise.all(['ancestor::fieldset[1]', 'ancestor::form[1]'].map((axis) => this.findControl(at.locator(`xpath=${axis}`), this.sel.textInputVendor)));
     return around.find((h) => h !== null) ?? null;
+  }
+
+  /**
+   * The text box takes no answer this short, so the browser would refuse to send it and the same picture would be
+   * asked about again until the solve gave up (five paid asks, ALTCHA). A new picture is dealt instead.
+   */
+  private async answerTooShort(scope: Scope, action: TypeAction, at?: Locator | null): Promise<boolean> {
+    const field = await this.answerBox(scope, at);
+    return !!field && await field.evaluate((el) => (el as HTMLInputElement).minLength) > (action.text ?? '').length;
   }
 
   private async executeType(page: Page, scope: Scope, action: TypeAction, at?: Locator | null): Promise<boolean> {

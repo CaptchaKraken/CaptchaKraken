@@ -24,6 +24,7 @@ class Vendor(StrEnum):
     PROTON = "proton"
     DATADOME = "datadome"
     CYBERSIARA = "cybersiara"
+    ALTCHA = "altcha"
     UNKNOWN = "unknown"
 
 
