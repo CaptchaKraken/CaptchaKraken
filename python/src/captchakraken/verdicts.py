@@ -300,7 +300,9 @@ class VerdictLog:
         if not _is_scripted(request):
             return
         with self._heard:
-            if request not in self._answered_since:
+            if request in self._answered_since:
+                self.replies += 1
+            else:
                 self._unanswered.append(request)
 
     def _answered(self, request: Any) -> None:

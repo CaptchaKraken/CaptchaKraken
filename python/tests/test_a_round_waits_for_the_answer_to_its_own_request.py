@@ -128,6 +128,7 @@ def test_an_answer_heard_before_its_request_leaves_nothing_awaited():
     page.emit("response", Response(View(one)))
     page.emit("request", View(one))
     assert not log.awaiting_reply
+    assert log.replies == 1, "an answer heard first was not counted, so it would get no window"
     page.emit("request", View(object()))
     page.emit("requestfailed", View(one))
     assert log.awaiting_reply, "another request's answer was taken for this one's"
