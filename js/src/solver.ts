@@ -795,13 +795,15 @@ export class CaptchaKrakenSolver {
       //
       // A request the page sent after the answer began, and that nothing has answered, is the judgement still on
       // its way. The window does not close on it: the round holds until it is answered, for no longer than
-      // `postSubmitChangeTimeoutMs`, and an answer that lands as the window closes or later gets a window of its
-      // own, because the widget has only now heard it. Starting the next round instead re-pressed a selection the
+      // `postSubmitChangeTimeoutMs`, and every answer gets a full window from when it lands, because the widget
+      // has only now heard it: one that landed just before the window closed left the widget no time to go, and
+      // the next round clicked a board already accepted. Starting the next round instead re-pressed a selection the
       // vendor was still judging, which unselects it.
       const settleMs = didInteract ? (cfg.postSolveOutcomeTimeoutMs ?? 1000) : 0;
       let deadline = Date.now() + settleMs;
       const ceiling = deadline + (cfg.postSubmitChangeTimeoutMs ?? 4000);
       let held = false;
+      let replies = verdicts.replies;
       const verdictT0 = Date.now();
       let solved = false;
       let roundSaid: Verdict | null = null;
@@ -809,7 +811,6 @@ export class CaptchaKrakenSolver {
       let looked = false;
       while (!looked || held || Date.now() < deadline) {
         looked = true;
-        const wasUnanswered = didInteract && verdicts.awaitingReply;
         roundSaid = (await this.vendorVerdict()) ?? roundSaid;
         if (roundSaid === Verdict.ACCEPTED || roundSaid === Verdict.BLOCKED) { solved = roundSaid === Verdict.ACCEPTED; break; }
         if (await this.isCaptchaSolved(page)) { solved = true; break; }
@@ -838,13 +839,11 @@ export class CaptchaKrakenSolver {
         await delay(cfg.postSolveOutcomePollMs ?? 75);
         // Asked again here, not only before the look: a look takes long enough for the page to send its request,
         // or to get its answer, while it runs.
-        const unanswered = didInteract && verdicts.awaitingReply;
-        if ((held || wasUnanswered) && !unanswered && deadline <= Date.now() && Date.now() < ceiling) {
+        if (didInteract && verdicts.replies !== replies && Date.now() < ceiling) {
           deadline = Date.now() + settleMs;
-          held = false;
-        } else {
-          held = unanswered && deadline <= Date.now() && Date.now() < ceiling;
+          replies = verdicts.replies;
         }
+        held = didInteract && verdicts.awaitingReply && deadline <= Date.now() && Date.now() < ceiling;
       }
       this.budget?.add(didInteract ? Phase.AWAIT_VERDICT : Phase.POST_SUBMIT_DELAY, Date.now() - verdictT0);
       if (solved) {
