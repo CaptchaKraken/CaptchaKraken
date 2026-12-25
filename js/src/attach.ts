@@ -30,7 +30,7 @@ interface CdpConnector {
 }
 
 /** These carry a document or a script in the URL itself, so nothing past the scheme is shown. */
-const INLINE_SCHEMES = /^(data|javascript|blob):/i;
+const INLINE_SCHEMES = new Set(['data:', 'javascript:', 'blob:']);
 
 /**
  * A tab as an error or `attach`'s answer shows it: scheme, host and path. Credentials, query strings and fragments
@@ -38,10 +38,9 @@ const INLINE_SCHEMES = /^(data|javascript|blob):/i;
  * person's own browser).
  */
 export function shownUrl(url: string): string {
-  const inline = INLINE_SCHEMES.exec(url);
-  if (inline) return `${inline[0].toLowerCase()}[hidden]`;
   try {
     const parsed = new URL(url);
+    if (INLINE_SCHEMES.has(parsed.protocol)) return `${parsed.protocol}[hidden]`;
     return parsed.host ? `${parsed.protocol}//${parsed.host}${parsed.pathname}` : `${parsed.protocol}${parsed.pathname}`;
   } catch {
     return url.split(/[?#]/)[0].replace(/\/\/[^/]*@/, '//');

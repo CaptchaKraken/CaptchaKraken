@@ -153,12 +153,14 @@ def test_an_error_lists_other_tabs_without_their_query_or_fragment():
 
 def test_a_tab_whose_url_is_itself_a_document_or_a_script_shows_only_its_scheme():
     assert shown_url("data:text/html,<p>SECRET</p>") == "data:[hidden]"
+    assert shown_url(" \0DATA:text/html,SECRET") == "data:[hidden]"
     assert shown_url("javascript:SECRET") == "javascript:[hidden]"
     assert shown_url("blob:https://a.test/SECRET") == "blob:[hidden]"
 
 
 def test_a_url_that_does_not_parse_is_shown_without_its_credentials_too():
     assert shown_url("https://user:pw@host:bad/path?token=SECRET") == "https://host:bad/path"
+    assert shown_url("https://user:pw@[bad/path?token=SECRET") == "[unreadable URL]"
 
 
 def test_a_refused_connection_is_one_json_line_carrying_the_reason(monkeypatch, capfd):

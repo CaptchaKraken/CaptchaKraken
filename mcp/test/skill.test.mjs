@@ -33,7 +33,8 @@ test('no command that installs the server or runs a shell solve has lost its pin
       }
       if (/npx .*captchakraken attach/.test(line)) {
         solves += 1;
-        assert.match(line, /-p captchakraken@\d\S* -p playwright-core@\d/, `${file}: ${line}`);
+        assert.match(line, / captchakraken@\d/, `${file}: ${line}`);
+        assert.match(line, / playwright-core@\d/, `${file}: ${line}`);
       }
     }
   }

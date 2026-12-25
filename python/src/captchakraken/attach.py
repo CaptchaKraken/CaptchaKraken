@@ -30,7 +30,10 @@ _INLINE_SCHEMES = {"data", "javascript", "blob"}
 def shown_url(url: str) -> str:
     """A tab as an error or `attach`'s answer shows it: scheme, host and path, never the credentials, query or
     fragment, which carry tokens."""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "[unreadable URL]"
     if parts.scheme in _INLINE_SCHEMES:
         return f"{parts.scheme}:[hidden]"
     host = parts.netloc.rsplit("@", 1)[-1]

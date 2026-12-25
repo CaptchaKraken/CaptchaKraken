@@ -58,6 +58,7 @@ test("an error lists other tabs without their query or fragment, which can carry
 
 test('a tab whose URL is itself a document or a script shows only its scheme', () => {
   assert.equal(shownUrl('data:text/html,<p>SECRET</p>'), 'data:[hidden]');
+  assert.equal(shownUrl(' \0DATA:text/html,SECRET'), 'data:[hidden]');
   assert.equal(shownUrl('javascript:SECRET'), 'javascript:[hidden]');
   assert.equal(shownUrl('blob:https://a.test/SECRET'), 'blob:[hidden]');
 });

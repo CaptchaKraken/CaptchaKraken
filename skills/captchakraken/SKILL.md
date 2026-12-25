@@ -95,7 +95,7 @@ gives the same `captchakraken attach` command in Python.
 ## Cost
 
 Checkbox and Turnstile captchas are free. Image puzzles cost $0.30 per 1,000 model responses and
-animated ones $1.00, and a captcha usually takes one or two. Each solve has a spending cap, which
+animated ones $1.00 per 1,000, and a captcha usually takes one or two. Each solve has a spending cap, which
 `get_pricing` states. `get_balance` and `get_usage` show what has been spent, and `get_topup_link` returns a
 page where the user can add credit.
 Nothing charges a card without the user.
