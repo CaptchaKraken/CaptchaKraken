@@ -3082,13 +3082,15 @@ class PageSolver:
             #
             # A request the page sent after the answer began, and that nothing has answered, is the judgement still
             # on its way. The window does not close on it: the round holds until it is answered, for no longer than
-            # `post_submit_change_timeout_ms`, and an answer that lands as the window closes or later gets a window
-            # of its own, because the widget has only now heard it. Starting the next round instead re-pressed a
+            # `post_submit_change_timeout_ms`, and every answer gets a full window from when it lands, because the
+            # widget has only now heard it: one that landed just before the window closed left the widget no time
+            # to go, and the next round clicked a board already accepted. Starting the next round instead re-pressed a
             # selection the vendor was still judging, which unselects it.
             window_ms = cfg.post_solve_outcome_timeout_ms if did_interact else 0
             deadline = _now() + window_ms
             ceiling = deadline + cfg.post_submit_change_timeout_ms
             held = False
+            replies = verdicts.replies
             t0 = time.perf_counter()
             solved = False
             said = None
@@ -3096,7 +3098,6 @@ class PageSolver:
             looked = False
             while not looked or held or _now() < deadline:
                 looked = True
-                was_unanswered = did_interact and verdicts.awaiting_reply
                 said = self._vendor_verdict() or said
                 if said in (Verdict.ACCEPTED, Verdict.BLOCKED):
                     solved = said == Verdict.ACCEPTED
@@ -3114,11 +3115,9 @@ class PageSolver:
                 _delay(cfg.post_solve_outcome_poll_ms)
                 # Asked again here, not only before the look: a look takes long enough for the page to send its
                 # request, or to get its answer, while it runs.
-                unanswered = did_interact and verdicts.awaiting_reply
-                if (held or was_unanswered) and not unanswered and deadline <= _now() < ceiling:
-                    deadline, held = _now() + window_ms, False
-                else:
-                    held = unanswered and deadline <= _now() < ceiling
+                if did_interact and verdicts.replies != replies and _now() < ceiling:
+                    deadline, replies = _now() + window_ms, verdicts.replies
+                held = did_interact and verdicts.awaiting_reply and deadline <= _now() < ceiling
             verdict_ms = (time.perf_counter() - t0) * 1000.0
             if self._budget is not None:
                 self._budget.add(Phase.AWAIT_VERDICT if did_interact else Phase.POST_SUBMIT_DELAY, verdict_ms)

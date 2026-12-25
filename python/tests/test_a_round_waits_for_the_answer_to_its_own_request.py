@@ -128,6 +128,7 @@ def test_an_answer_heard_before_its_request_leaves_nothing_awaited():
     page.emit("response", Response(View(one)))
     page.emit("request", View(one))
     assert not log.awaiting_reply
+    assert log.replies == 1, "an answer heard first was not counted, so it would get no window"
     page.emit("request", View(object()))
     page.emit("requestfailed", View(one))
     assert log.awaiting_reply, "another request's answer was taken for this one's"
@@ -215,6 +216,28 @@ def test_the_next_round_starts_only_after_a_late_refusal_has_landed_and_had_its_
         "the next round began before the page had its answer"
     assert state["started"][1] - state["answered"] >= WINDOW_MS * 0.9, \
         "a late answer was not given the window an answer on time gets"
+
+
+def test_an_answer_that_lands_just_inside_the_window_gets_a_window_of_its_own():
+    """The widget closes a moment after it hears that it passed; a round that began in that moment clicked a board
+    already accepted."""
+    page = Page()
+    solver, state = _driver(page)
+    solver.config.post_solve_outcome_timeout_ms = 200
+
+    def on_look():
+        if not state["started"]:
+            return
+        since = _now() - state["started"][0]
+        if "answered" not in state and since >= 140:
+            page.emit("response", Response(state["sent"][0]))
+            state["answered"] = _now()
+        elif "answered" in state and _now() - state["answered"] >= 120:
+            state["present"] = False
+
+    state["on_look"] = on_look
+    assert solver._solve_impl(page, _now(), []).is_solved
+    assert len(state["started"]) == 1, "a second round began on a widget that had just been accepted"
 
 
 def test_a_request_sent_during_the_windows_last_look_is_still_waited_for():

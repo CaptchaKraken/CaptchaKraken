@@ -52,8 +52,9 @@ semantic versioning; v2 is a major, **breaking** release.
   them, and a released slider was slid a second time. Both drivers now watch
   the page's own requests. While one sent after the answer is unanswered, the
   loop waits for it, for at most `postSubmitChangeTimeoutMs` /
-  `post_submit_change_timeout_ms` (4 seconds by default). A solve whose
-  answer check returns within the second takes exactly as long as before.
+  `post_submit_change_timeout_ms` (4 seconds by default). Every reply then gets
+  a full second for the widget to act on it, so a board that has just been
+  accepted is not clicked again while it closes.
 
 - **A typed answer the text box is too short for deals a new picture.** The
   browser refuses to send a code shorter than the box's `minlength`, so the

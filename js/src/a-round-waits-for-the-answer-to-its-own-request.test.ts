@@ -177,6 +177,25 @@ test('the next round starts only after a late refusal has landed and had its win
     'a late answer was not given the window an answer on time gets');
 });
 
+test('an answer that lands just inside the window gets a window of its own', async () => {
+  // The widget closes a moment after it hears that it passed; a round that began in that moment clicked a board
+  // already accepted.
+  const page = listeningPage();
+  const { solver, state } = driver(page);
+  solver.config.postSolveOutcomeTimeoutMs = 200;
+  state.onLook = () => {
+    if (!state.started.length) return;
+    if (state.answered === null && Date.now() - state.started[0] >= 140) {
+      page.emit('response', response(state.sent[0]));
+      state.answered = Date.now();
+    } else if (state.answered !== null && Date.now() - state.answered >= 120) {
+      state.present = false;
+    }
+  };
+  assert.equal((await solver.solveImpl(page)).isSolved, true);
+  assert.equal(state.started.length, 1, 'a second round began on a widget that had just been accepted');
+});
+
 test("a request sent during the window's last look is still waited for", async () => {
   // A look takes time, a real one a few hundred milliseconds: what the page sent while it ran must not be missed.
   const page = listeningPage();

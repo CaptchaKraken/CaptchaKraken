@@ -278,6 +278,8 @@ class VerdictLog:
         self._deals: Dict[Vendor, int] = {}
         #: Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet.
         self._unanswered: List[Any] = []
+        #: How many of those requests have been answered.
+        self.replies = 0
         # The async driver runs each callback on a thread of its own: an answer can be heard before its request,
         # and two callbacks can run at once.
         self._answered_since: List[Any] = []
@@ -298,7 +300,9 @@ class VerdictLog:
         if not _is_scripted(request):
             return
         with self._heard:
-            if request not in self._answered_since:
+            if request in self._answered_since:
+                self.replies += 1
+            else:
                 self._unanswered.append(request)
 
     def _answered(self, request: Any) -> None:
@@ -306,7 +310,9 @@ class VerdictLog:
         with self._heard:
             # Only the answers of the last moments can still be ahead of their requests.
             self._answered_since[:] = self._answered_since[-63:] + [request]
-            self._unanswered[:] = [r for r in self._unanswered if r != request]
+            waiting = [r for r in self._unanswered if r != request]
+            self.replies += len(self._unanswered) - len(waiting)
+            self._unanswered[:] = waiting
 
     def begin_answer(self) -> None:
         """The driver is about to act on the widget: what the page asks its server from here on is about that."""

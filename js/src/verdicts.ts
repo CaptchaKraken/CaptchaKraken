@@ -261,11 +261,13 @@ export class VerdictLog {
   private pending: Promise<void>[] = [];
   /** Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet. */
   private readonly unanswered = new Set<PlaywrightRequest>();
+  /** How many of those requests have been answered. */
+  replies = 0;
   private readonly onRequest = (request: PlaywrightRequest): void => {
     if (isScripted(request)) this.unanswered.add(request);
   };
   private readonly answered = (request: PlaywrightRequest | undefined): void => {
-    if (request) this.unanswered.delete(request);
+    if (request && this.unanswered.delete(request)) this.replies++;
   };
   private readonly listener = (response: PlaywrightResponse): void => {
     let request: PlaywrightRequest | undefined;
