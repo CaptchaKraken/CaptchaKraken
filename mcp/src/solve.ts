@@ -55,8 +55,9 @@ export interface SolveRequest {
 const STDERR_TAIL_CHARS = 2_000;
 
 function attach(command: Command, request: SolveRequest): Promise<AttachAnswer> {
-  const args = [...command.args, '--cdp', request.cdpUrl,
-    ...(request.urlContains === undefined ? [] : ['--url-contains', request.urlContains])];
+  // Joined with `=`, so a hint that starts with a dash is still read as the value and not as an option.
+  const args = [...command.args, `--cdp=${request.cdpUrl}`,
+    ...(request.urlContains === undefined ? [] : [`--url-contains=${request.urlContains}`])];
   return new Promise((resolve) => {
     const child = spawn(command.bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';

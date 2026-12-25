@@ -290,7 +290,7 @@ print(attached.url, attached.result.is_solved)
 ```
 
 ```bash
-npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222
+npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
 ```
 
 The endpoint is `http://host:port` for a Chrome started with

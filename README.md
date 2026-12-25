@@ -105,7 +105,7 @@ npm install captchakraken      # TypeScript
 pip install captchakraken      # Python 3.11+
 ```
 
-Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself on an 8 GB NVIDIA GPU with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
+Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself on an 8 GB NVIDIA GPU with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
 
 ```typescript
 import { chromium } from 'playwright';
@@ -141,10 +141,10 @@ OpenClaw, Hermes, Claude Code or any agent that drives a Chromium can hand Captc
 openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0
 ```
 
-Or run the same solve from a shell:
+Add `--no-probe` if an OpenClaw gateway is already running. Or run the same solve from a shell, where `--url-contains` picks the tab when several are open:
 
 ```bash
-npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222
+npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
 ```
 
 The [skill](./skills/captchakraken/SKILL.md) has the setup for each agent; install it with `openclaw skills install ./skills/captchakraken` from a clone, or `hermes skills install CaptchaKraken/CaptchaKraken/skills/captchakraken`. In code, `solveOverCdp(cdpUrl)` (TypeScript, with `npm install playwright-core`) and `solve_over_cdp(cdp_url)` (Python, with `pip install "captchakraken[attach]"`) do the same.

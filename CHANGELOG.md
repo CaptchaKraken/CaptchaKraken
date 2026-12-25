@@ -14,7 +14,7 @@ semantic versioning; v2 is a major, **breaking** release.
   `urlContains` (`url_contains` in Python, `--url-contains` on the command
   line) picks the tab when several are open; an ambiguous one is an error
   listing them by scheme, host and path. `captchakraken attach --cdp <url>` does the same from a
-  shell and prints one line of JSON. TypeScript needs `playwright-core`, now an
+  shell and prints one line of JSON, which names the solved tab the same way. TypeScript needs `playwright-core`, now an
   optional peer dependency; Python needs the new `captchakraken[attach]` extra.
 - **`solve_captcha` in the MCP server** (captchakraken-mcp 0.2.0). An agent
   that drives a browser (OpenClaw, Hermes, Claude Code) passes that browser's

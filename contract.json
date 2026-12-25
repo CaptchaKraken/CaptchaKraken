@@ -5,6 +5,7 @@
       "ActionKind",
       "AsyncCaptchaWatcher",
       "AsyncPageSolver",
+      "AttachResult",
       "CaptchaAction",
       "CaptchaKrakenAPIError",
       "CaptchaSolveError",
@@ -52,6 +53,7 @@
       "PageSolver.solve": "(self, page)",
       "PageSolver.watch": "(self, page, **options)",
       "solve_captcha_on_page": "(page, **kwargs)",
+      "solve_over_cdp": "(cdp_url, url_contains=None, config=None)",
       "CaptchaKrakenAPIError.__init__": "(self, message, *, status=None, code=None, resolution_url=None, retry_after_seconds=None)",
       "humanize.resolve": "(config)"
     },

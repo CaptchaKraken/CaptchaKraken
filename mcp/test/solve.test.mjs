@@ -20,7 +20,15 @@ test('a finished solve hands back the one JSON line the solver printed', async (
 test('the solver is told the endpoint and the tab', async () => {
   const solves = fake('console.log(JSON.stringify({ solved: true, url: process.argv.slice(1).join(" ") }))');
   const outcome = await solves.solve(request, 5_000);
-  assert.equal(outcome.answer.url, '--cdp http://127.0.0.1:9222 --url-contains login');
+  assert.equal(outcome.answer.url, '--cdp=http://127.0.0.1:9222 --url-contains=login');
+});
+
+test('a tab hint that starts with a dash reaches the solver as a value, not an option', async () => {
+  const solves = fake(`const { values } = require('util').parseArgs({ args: process.argv.slice(1), strict: true,
+      options: { cdp: { type: 'string' }, 'url-contains': { type: 'string' } } });
+    console.log(JSON.stringify({ solved: true, url: values['url-contains'] }));`);
+  const outcome = await solves.solve({ cdpUrl: request.cdpUrl, urlContains: '--checkout' }, 5_000);
+  assert.equal(outcome.answer.url, '--checkout');
 });
 
 test('a slow solve answers RUNNING, and the same request resumes it instead of starting another', async () => {
