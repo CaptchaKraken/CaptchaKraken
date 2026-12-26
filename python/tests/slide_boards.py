@@ -124,12 +124,14 @@ class JigsawBoard(_Board):
     texture. `lag` (px): the piece trails the handle by half the travel, up to `lag`, as Yidun's does (live
     2026-11-12, lag 11: an 8px probe moved it 4, 139px moved it 128). `flat_face`: the piece is one flat tone inside its rim, as GeeTest draws a piece cut from a banner; a
     colour sets that tone, and `blank_rim` draws its rim in it too. `shadow=False` draws none.
+    `holes`: more darkened holes, each ((dx, dy) from the slot in CSS px, degrees turned), as GeeTest deals two.
     `decoy`: a still copy of the piece drawn `decoy` px above the slot. `pale_band`: the ground along the rail from
     `pale_band[0]` to `pale_band[1]` (shot px) is the piece's own face tone, as a white phone screen is to a white
     piece."""
 
     def __init__(self, ratio=1.0, scale=1.0, badge=True, seed=3, y0=70, picture_ends=None, flat_rest=False,
-                 flat_face=False, decoy=None, pale_band=None, blank_rim=False, shadow=True, lag=0.0):
+                 flat_face=False, decoy=None, pale_band=None, blank_rim=False, shadow=True, lag=0.0,
+                 holes=()):
         super().__init__(scale, badge)
         k = scale
         self.ratio = ratio
@@ -161,6 +163,10 @@ class JigsawBoard(_Board):
         hole = self.bg.copy()
         region = hole[sy:sy + mh, sx:sx + mw]
         region[self.mask > 0] *= 0.45
+        for (dx, dy), degrees in holes:
+            turned = ndimage.rotate(self.mask.astype(np.float32), degrees, reshape=False, order=1) > 0.5
+            top, left = int(sy + dy * k), int(sx + dx * k)
+            hole[top:top + mh, left:left + mw][turned] *= 0.45
         self.ground = hole
         self.alpha = _blur3(self.mask.astype(np.float32), 0.6)
         self.shadow = _blur(self.mask.astype(np.float32), 2.5 * k) * (0.5 if shadow else 0.0)

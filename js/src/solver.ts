@@ -229,9 +229,19 @@ const SLIDE_MAX_CORRECTIONS = 3;
 // The nudge that shows the tracker what the handle moves: enough to separate the part from still ground, little
 // enough that a piece resting against the board's edge stays on it. Mirrors page_solver.py SLIDE_PROBE_PX.
 const SLIDE_PROBE_PX = 8;
+// How far short of the end of its track an overshooting handle stays, in CSS px. Mirrors page_solver.py SLIDE_END_MARGIN_PX.
+const SLIDE_END_MARGIN_PX = 12;
 // A part that moves less than this while the handle travels more than half a probe has reached the end of its track:
 // pushing on only carries the pointer away from the handle. Mirrors page_solver.py SLIDE_STALL_PX.
 const SLIDE_STALL_PX = 1;
+/** How far past travel `s` the pointer may swing and stay clear of the end of the track, in CSS px; undefined for a
+ * carried piece, which has no track. Mirrors page_solver.py `_slide_room`. */
+export function slideRoom(width: number, handleX: number, s: number | [number, number], k: number): number | undefined {
+  if (Array.isArray(s)) return undefined;
+  const end = width - 2 * handleX, travel = s / k;
+  return end * travel > 0 ? Math.max(0, Math.abs(end) - Math.abs(travel) - SLIDE_END_MARGIN_PX) : 0;
+}
+
 const slideOffset = (s: number | [number, number]): [number, number] => (Array.isArray(s) ? [s[0], s[1]] : [s, 0]);
 // A band whose background moved less than this (CSS px) did not roll. The first drag after a reload can leave every
 // band where it was, so a zero is read twice before it is believed.
@@ -276,11 +286,15 @@ interface SlideStepRequest {
   first: string; probe: string; current: string; probe_s: number; s: number | [number, number];
   goal: number[]; seed: number[] | null; handle: number[]; bounds: number[]; tol: number;
   history: { s: number | number[]; params: number[] }[];
+  /** The board has holes the piece was not cut from: check `goal` against the piece's own picture. */
+  decoys?: boolean;
 }
 
 interface SlideStepReply {
   pos: [number, number]; params: [number, number, number]; error: number; grabbed: boolean; kind: 'slide' | 'turn';
   next: number | [number, number]; done: boolean; correlation: number;
+  /** What to steer by from here on: as asked, or the true hole when the answer was on a decoy. */
+  goal?: [number, number]; seed?: [number, number] | null;
   observation: { s: number | number[]; params: number[] };
 }
 
@@ -3380,6 +3394,7 @@ export class CaptchaKrakenSolver {
       const rest = bands.length ? await this.readBands(bands) : null;
       await this.shot(element, first, timeout, 'disabled', undefined, 'css');
       const k = this.shotScale(first, w);
+      this.human.room = seed === handle ? undefined : slideRoom(w, handle[0], probe, 1);
       await this.performSmoothMove(page, press[0] + probe, press[1]);
       await this.human.pause(PauseKind.PROBE);
       await this.shot(element, probed, timeout, 'disabled', undefined, 'css');
@@ -3387,6 +3402,7 @@ export class CaptchaKrakenSolver {
         first, probe: probed, probe_s: probe * k, goal: [goal[0] * k, goal[1] * k], seed: seed && [seed[0] * k, seed[1] * k],
         handle: [handle[0] * k, handle[1] * k], bounds: [-handle[0] * k, (w - handle[0]) * k], tol: SLIDE_TOLERANCE_PX * k,
       };
+      let decoys = !!(vendor && this.sel.selectors[vendor]?.decoyHoles);
       const page_ = (p: [number, number]): [number, number] => [elementBox.x + p[0], elementBox.y + p[1]];
       const rolling = rest && seed ? await this.bandRolling(bands, rest, page_(seed), page_(goal)) : null;
       let look = probed;
@@ -3397,13 +3413,23 @@ export class CaptchaKrakenSolver {
       for (let moves = 0; ; moves++) {
         const reply: SlideStepReply | null = rolling
           ? await this.bandStep(bands, rest!, rolling, s as number, rolled, k, { ...ask, seed: ask.seed! })
-          : await this.slideStep({ ...ask, current: look, s, history });
+          : await this.slideStep({ ...ask, current: look, s, history, ...(decoys && { decoys }) });
         if (!reply) break;
+        if (decoys && reply.goal) {
+          // Checked once, on the first look; every later one steers for the hole that look settled on.
+          if (Math.hypot(reply.goal[0] - ask.goal[0], reply.goal[1] - ask.goal[1]) > ask.tol) {
+            console.warn(`[slide] the piece's picture is in the hole at (${(reply.goal[0] / k).toFixed(0)}, ${(reply.goal[1] / k).toFixed(0)}), not where the answer put it`);
+          }
+          ask.goal = reply.goal;
+          ask.seed = reply.seed ?? ask.seed;
+        }
+        decoys = false;
         if (look !== probed) history.push(reply.observation);
         const pos: [number, number] = [reply.pos[0], reply.pos[1]];
         if (last && slideStalled(last, [s, pos], k)) {
           console.warn('[slide] the part stopped following the handle; releasing at the end of its track');
           const [bx, by] = slideOffset(last[0]);
+          this.human.room = 0;
           await this.performSmoothMove(page, press[0] + bx / k, press[1] + by / k);
           break;
         }
@@ -3414,6 +3440,7 @@ export class CaptchaKrakenSolver {
         }
         s = reply.next;
         const [dx, dy] = slideOffset(s);
+        this.human.room = slideRoom(w, handle[0], s, k);
         await this.performSmoothMove(page, press[0] + dx / k, press[1] + dy / k);
         await this.human.pause(PauseKind.PROBE);
         if (rolling) continue;
@@ -3422,6 +3449,7 @@ export class CaptchaKrakenSolver {
       }
       await this.human.pause(PauseKind.SETTLE);
     } finally {
+      this.human.room = undefined;
       try { await this.human.release(page); } catch { /* the page may have navigated */ }
       for (const f of [first, probed, current]) unlink(f);
     }

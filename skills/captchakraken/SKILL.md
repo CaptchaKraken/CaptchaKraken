@@ -1,7 +1,7 @@
 ---
 name: captchakraken
 description: Solve a captcha that blocks a page in the browser you are driving (reCAPTCHA, Cloudflare Turnstile, GeeTest, NetEase Yidun, Tencent, sliders, distorted text), then carry on from the solved page. Use when a site you are automating for the user shows a captcha.
-version: 5.4.0
+version: 5.4.1
 license: LGPL-3.0-only
 homepage: https://captchakraken.com
 metadata:
@@ -85,11 +85,11 @@ tabs; a billing or key problem includes a link to fix it. Do not loop on a failu
 The same solve from a shell, for an agent that runs commands rather than MCP tools:
 
 ```bash
-npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
+npx -y -p captchakraken@5.4.1 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
 ```
 
 It prints one line of JSON, `{"solved": true, "url": ..., "verdicts": [...]}` or
-`{"solved": false, "error": ...}`, and exits 0 when solved. `pip install "captchakraken[attach]==5.4.0"`
+`{"solved": false, "error": ...}`, and exits 0 when solved. `pip install "captchakraken[attach]==5.4.1"`
 gives the same `captchakraken attach` command in Python.
 
 ## Cost

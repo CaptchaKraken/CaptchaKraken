@@ -27,6 +27,7 @@ All coordinates are SHOT pixels; the caller converts to CSS with its own device 
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -110,6 +111,32 @@ _SLID_SHIFT = 0.08
 # 8 px probe read 0.21 px of rise on a level rail, which carried along a probe-angled line put the seat 4.6 px off it
 # by 170 px of travel, where a decoy was taken.
 _PROBE_PRECISION = 0.5
+# Finding the slot a piece was cut from (`find_slot`). Two readings of the piece's pixels, each (inset, share): only
+# pixels deeper in the mask than this share of its depth are compared, because the rim is bevelled and the mask holds
+# some of the shadow, and the dimming is fitted on this share of them, the best-fitting ones. The first reading scores
+# those alone. It is blind to a detail near the edge (a handlebar in one corner of a heart, live 2026-12-26), so the
+# second goes nearer the edge and scores every pixel, each counting no worse than `_SLOT_CAP` grey levels.
+_SLOT_CLEAN = (0.4, 0.6)
+_SLOT_WHOLE = (0.25, 0.5)
+_SLOT_CAP = 25.0
+_SLOT_PIXELS = 600
+_SLOT_FITS = 4
+# How far a slot dims the picture under it: contrast kept, and grey levels darker than the piece at least. Without
+# the second, flat ground anywhere fits a flat piece.
+_SLOT_CONTRAST = (0.3, 0.8)
+_SLOT_DARKER = 30.0
+# A slot also has the piece's outline: its rim is darker inside than out. Ground that merely repeats the piece's
+# pattern has not (a dot screen, live 2026-12-26: 0.33 of the rim against 0.63 at the slot), so only places showing
+# this share of the clearest outline on the row are considered. The mask's own edge can lie outside the piece's by the
+# width of its shadow, so the rim is looked for at each of these depths into the mask.
+_SLOT_OUTLINE = 0.6
+_SLOT_RIMS = range(-1, 9)
+_SLOT_RIM_REACH = 2.5
+_SLOT_RIM_GREY = 6.0
+# The answer's hole is given up only for one that fits this many times better, so a near tie stays with the answer.
+# Within one slot the answer is moved only when the picture fits `_SLOT_CLOSER` times better.
+_SLOT_BETTER = 1.15
+_SLOT_CLOSER = 2.0
 
 
 class TrackingError(ValueError):
@@ -1058,10 +1085,128 @@ def _same(x: Image, y: Image) -> bool:
     return x is y or (isinstance(x, str) and isinstance(y, str) and x == y)
 
 
+def _pixels(img: Image) -> bytes:
+    """What a shot shows, as a key: a path is reused from slide to slide, so its name says nothing."""
+    if isinstance(img, str):
+        with open(img, "rb") as f:
+            return hashlib.sha256(f.read()).digest()
+    return hashlib.sha256(repr(img.shape).encode() + np.ascontiguousarray(img).tobytes()).digest()
+
+
+# The last slide's segmentation. Every look of a slide compares with the same two shots, so what moved between them is
+# worked out on the first look only: it is most of a look's time (0.3 to 0.6 s of it on a busy machine).
+_last_segment: Optional[Tuple[Any, Segment]] = None
+
+
+def _segment_once(first: Image, probe: Image, seed: Optional[Point], handle: Optional[Point], goal: Point) -> Segment:
+    global _last_segment
+    # A seeded segmentation never reads the goal, which moves when the answer was on a decoy.
+    key = (_pixels(first), _pixels(probe), seed, handle, None if seed is not None else goal)
+    held = _last_segment
+    if held is not None and held[0] == key:
+        return held[1]
+    seg = segment(first, probe, seed, handle, goal)
+    _last_segment = (key, seg)
+    return seg
+
+
+def _colour(img: Image) -> np.ndarray:
+    """A shot as float colour, in the order it was given: only differences within one shot are read from it."""
+    if isinstance(img, str):
+        with PILImage.open(img) as f:
+            return np.asarray(f.convert("RGB"), dtype=np.float32)
+    out = np.asarray(img, dtype=np.float32)
+    return out if out.ndim == 3 else np.repeat(out[..., None], 3, axis=2)
+
+
+def _slot_fit(img: np.ndarray, depth: np.ndarray, shifts: np.ndarray, inset: float,
+              share: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """How the piece's picture fits each shift along its row, once dimmed: the error of the best-fitting `share` of its
+    pixels, the capped error of all of them, and how much darker the place is than the piece."""
+    ys, xs = np.nonzero(depth > inset * depth.max())
+    pick = np.linspace(0, len(ys) - 1, min(len(ys), _SLOT_PIXELS)).astype(int)
+    ys, xs = ys[pick], xs[pick]
+    piece = img[ys, xs][None]
+    there = img[ys[None], xs[None] + shifts[:, None]]
+    keep = np.ones(there.shape[:2], dtype=np.float32)[..., None]
+    for _ in range(_SLOT_FITS):
+        n = keep.sum(axis=1, keepdims=True)
+        p = piece - (piece * keep).sum(axis=1, keepdims=True) / n
+        t = there - (there * keep).sum(axis=1, keepdims=True) / n
+        gain = (p * t * keep).sum(axis=(1, 2)) / np.maximum((p * p * keep).sum(axis=(1, 2)), 1e-6)
+        off = ((t - np.clip(gain, *_SLOT_CONTRAST)[:, None, None] * p) ** 2).mean(axis=2)
+        keep = (off <= np.quantile(off, share, axis=1, keepdims=True)).astype(np.float32)[..., None]
+    n = keep[..., 0].sum(axis=1)
+    return (np.sqrt((off * keep[..., 0]).sum(axis=1) / n), np.minimum(np.sqrt(off), _SLOT_CAP).mean(axis=1),
+            ((piece - there) * keep).sum(axis=(1, 2)) / (3 * n))
+
+
+def _slot_outline(gray: np.ndarray, mask: np.ndarray, shifts: np.ndarray) -> np.ndarray:
+    """The share of the piece's rim that is darker inside than out at each shift along its row."""
+    body = mask > 0
+    dist = ndimage.distance_transform_edt(body) - ndimage.distance_transform_edt(~body)
+    gy, gx = np.gradient(ndimage.gaussian_filter(dist, 1.0))
+    size = np.hypot(gx, gy) + 1e-6
+    best = np.zeros(len(shifts))
+    for rim in _SLOT_RIMS:
+        ys, xs = np.nonzero((np.abs(dist - rim) <= 0.5) & (dist != 0))
+        if len(ys) < _MIN_PART_PX:
+            continue
+        ny, nx = _SLOT_RIM_REACH * (gy / size)[ys, xs], _SLOT_RIM_REACH * (gx / size)[ys, xs]
+        rows, cols = np.repeat(ys[None], len(shifts), axis=0), xs[None] + shifts[:, None]
+        out, into = (ndimage.map_coordinates(gray, [rows + k * ny, cols + k * nx], order=1, mode="nearest")
+                     for k in (-1, 1))
+        best = np.maximum(best, (out - into > _SLOT_RIM_GREY).mean(axis=1))
+    return best
+
+
+def find_slot(first: Image, seg: Segment, seed: Point, goal: Point) -> Point:
+    """`goal`, or the middle of the slot the piece was really cut from when `goal` is on a decoy or beside the slot.
+
+    GeeTest darkens three holes on a board: the one the piece came from, a turned one on the same row, and a level one
+    on another row. Shape hardly tells them apart, and an answer can name a decoy. The picture
+    does: the true slot shows, dimmed, exactly what the piece shows. So the piece's pixels are compared with every
+    hole along its own row, after fitting how much that place is dimmed.
+
+    A stopgap: remove it once the model names the true slot by itself (TRIBAL_KNOWLEDGE.md lists what goes with it).
+    """
+    img = np.stack([_smooth(c, 0.7) for c in np.moveaxis(_colour(first), 2, 0)], axis=2)
+    depth = ndimage.distance_transform_edt(seg.mask)
+    rows, cols = np.nonzero(seg.mask)
+    width, height = int(np.ptp(cols)) + 1, int(np.ptp(rows)) + 1
+    shifts = np.array([d for d in range(-int(cols.min()), img.shape[1] - int(cols.max())) if abs(d) >= 0.7 * width])
+    if not len(shifts):
+        return goal
+    clean, _, darker = _slot_fit(img, depth, shifts, *_SLOT_CLEAN)
+    _, whole, _ = _slot_fit(img, depth, shifts, *_SLOT_WHOLE)
+    # The half grey level keeps a perfect fit from making every ratio infinite.
+    miss = (clean + 0.5) * (whole + 0.5)
+    hole = darker >= _SLOT_DARKER
+    if not hole.any():
+        return goal
+    miss[~hole] = np.inf
+    outline = ndimage.maximum_filter1d(np.where(hole, _slot_outline(_smooth(_gray(first), 0.7), seg.mask, shifts), 0.0), 9)
+    # Which hole, by picture and outline; then where in it, by the picture alone, which is the sharper of the two.
+    score = np.where(outline >= _SLOT_OUTLINE * outline.max(), miss / (outline + 0.1), np.inf)
+    chosen = int(np.argmin(score))
+    if not np.isfinite(score[chosen]):
+        return goal
+    best = int(np.argmin(np.where(np.abs(shifts - shifts[chosen]) <= width / 8, miss, np.inf)))
+    answered = np.abs(shifts - (goal[0] - seed[0]))
+    if abs(goal[1] - seed[1]) < height / 2:
+        if answered[best] <= width / 4:
+            near, fits, needed = miss[answered <= 2], miss[best], _SLOT_CLOSER
+        else:
+            near, fits, needed = score[answered <= width / 8], score[chosen], _SLOT_BETTER
+        if len(near) and near.min() < needed * fits:
+            return goal
+    return float(seed[0] + shifts[best]), float(seed[1])
+
+
 def slide_step(first: Image, probe: Image, current: Image, *, probe_s: Offset, s: Offset, goal: Point,
                seed: Optional[Point] = None, handle: Optional[Point] = None,
                bounds: Optional[Tuple[float, float]] = None, history: Sequence[Dict[str, Any]] = (),
-               tol: float = 2.0) -> Dict[str, Any]:
+               tol: float = 2.0, decoys: bool = False) -> Dict[str, Any]:
     """One look of the closed loop: where the object's point is now, and where the handle should go next.
 
     `probe_s` and `s` are the handle's offsets from the press for the probe and the current shot: a number (travel
@@ -1069,8 +1214,21 @@ def slide_step(first: Image, probe: Image, current: Image, *, probe_s: Offset, s
     earlier call returned, oldest first, excluding the probe. `done` means stop moving: the point is within `tol`, or
     no travel inside `bounds` brings it closer; `error` says which. Raises TrackingError when the object cannot be
     found or followed.
+
+    `decoys` says the board has holes the piece was not cut from: `goal` is checked against the piece's picture
+    (`find_slot`), and the reply's `seed` and `goal` are what to steer by from then on.
     """
-    seg = segment(first, probe, seed, handle, goal)
+    try:
+        seg = _segment_once(first, probe, seed, handle, goal)
+    except TrackingError:
+        if not decoys or seed is None:
+            raise
+        # The answer named something else as the piece (a magnifying glass, live 2026-12-26). What moved on the goal's
+        # row is the piece whatever it was called, and only the shift from it to its slot matters from here.
+        seg = _segment_once(first, probe, None, handle, goal)
+        seed = seg.centroid
+    if decoys and seed is not None and seg.kind == SLIDE and not seg.grabbed:
+        goal = find_slot(first, seg, seed, goal)
     point = seed if seed is not None else seg.centroid
     a = _gray(first)
 
@@ -1083,7 +1241,7 @@ def slide_step(first: Image, probe: Image, current: Image, *, probe_s: Offset, s
         dist = math.hypot(*err)
         return {"pos": list(pos), "params": list(params), "error": dist, "grabbed": True, "kind": SLIDE,
                 "next": [float(at[0] + err[0]), float(at[1] + err[1])], "done": dist <= tol, "correlation": corr,
-                "observation": {"s": [float(v) for v in at], "params": list(params)}}
+                "seed": seed and list(seed), "goal": list(goal), "observation": {"s": [float(v) for v in at], "params": list(params)}}
 
     ps = float(probe_s[0] if isinstance(probe_s, (list, tuple)) else probe_s)
     cur = float(s[0] if isinstance(s, (list, tuple)) else s)
@@ -1108,4 +1266,4 @@ def slide_step(first: Image, probe: Image, current: Image, *, probe_s: Offset, s
     nxt = cur if dist <= tol else plan(samples, seg, point, goal, bounds if bounds is not None else (-width, width))
     return {"pos": list(pos), "params": list(params), "error": dist, "grabbed": False, "kind": seg.kind,
             "next": nxt, "done": dist <= tol or abs(nxt - cur) < 0.5, "correlation": corr,
-            "observation": {"s": cur, "params": list(params)}}
+            "seed": seed and list(seed), "goal": list(goal), "observation": {"s": cur, "params": list(params)}}

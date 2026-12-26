@@ -150,15 +150,30 @@ class Motion:
         self.rng = make_rng(self.seed)
 
 
-def trajectory(start: Point, end: Point, motion: Optional[Motion] = None) -> Tuple[List[Point], List[float]]:
+def _within(points: List[Point], start: Point, end: Point, room: float) -> List[Point]:
+    """The path with its overshoot scaled so the furthest sample is at most `room` past `end`; the swing to the side is kept."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dy)
+    past = [max(0.0, ((p[0] - end[0]) * dx + (p[1] - end[1]) * dy) / length) for p in points]
+    if max(past) <= room:
+        return points
+    cut = (1.0 - max(0.0, room) / max(past)) / length
+    return [(p[0] - k * cut * dx, p[1] - k * cut * dy) for p, k in zip(points, past)]
+
+
+def trajectory(start: Point, end: Point, motion: Optional[Motion] = None,
+               room: Optional[float] = None) -> Tuple[List[Point], List[float]]:
     """myuri's human movement from `start` to `end`, held near the line between them and sampled at least once per
-    mouse report; timings are ms from the start of the move."""
+    mouse report; timings are ms from the start of the move. A path overshoots `end` now and then, as a hand does;
+    `room` is the most it may, in px, and None leaves it as drawn."""
     motion = motion or Motion()
     start, end = (float(start[0]), float(start[1])), (float(end[0]), float(end[1]))
     if _same_point(start, end):
         return [end], [0.0]
     planned = plan_move(Vector(*start), Vector(*end), motion.rng, settings=motion.settings)
     points = _tame([start] + [(float(p.x), float(p.y)) for p in planned], start, end)
+    if room is not None:
+        points = _within(points, start, end, room)
     points[-1] = end
     return _densify(points, [0.0] + [float(p.t) for p in planned])
 
@@ -178,6 +193,8 @@ class Humanizer:
     name = "custom"
     hovers = False
     PAUSES: Dict[PauseKind, Tuple[float, float]] = {}
+    # How far past its target a move may swing, in px; None is as far as the hand would. Set by a slide, whose track ends.
+    room: Optional[float] = None
 
     def __init__(self, start: Point = (0.0, 0.0), *, motion: Optional[Motion] = None) -> None:
         self.at: Point = (float(start[0]), float(start[1]))
@@ -352,7 +369,7 @@ class MouseHumanizer(Humanizer):
         if self._browser_draws_path:
             self._trace(page, [to], [0.0])
             return
-        points, timings = trajectory(self.at, to, self.motion)
+        points, timings = trajectory(self.at, to, self.motion, room=self.room)
         self._trace(page, points, timings)
 
     def drift(self, page: Any, to: Point) -> None:
@@ -605,7 +622,7 @@ class MobileHumanizer(Humanizer):
     def move(self, page: Any, to: Point) -> None:
         to = (float(to[0]), float(to[1]))
         if self._down:
-            points, timings = trajectory(self.at, to, self.motion)
+            points, timings = trajectory(self.at, to, self.motion, room=self.room)
             self._touch(page).move([(x, y, timings[i] - (timings[i - 1] if i else 0.0))
                                     for i, (x, y) in enumerate(points)])
         self.at = to

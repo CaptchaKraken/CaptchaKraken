@@ -287,6 +287,29 @@ test` named every test and every module it imported, so adding a test meant
 editing that list and a test left out of it silently never ran — which had
 already happened.
 
+**GeeTest deals two decoy holes, and only the picture tells them apart.** Each
+slide board has the true slot, a turned hole on the same row, and a level one on
+another row, and an answer can name either decoy. Comparing outlines is not enough, because a
+star or a triangle fits its decoy. `find_slot` compares what the piece shows with
+what each hole shows under its shade, along the piece's own row. Two readings are
+multiplied: the best-fitting 60% of the inner pixels, because the mask holds some
+of the piece's shadow and scoring every pixel got most boards wrong; and a capped
+error nearer the edge, because on one board only a handlebar in the corner told
+two hearts apart. The outline is still needed: on a dot screen, plain ground
+fitted the piece better than its slot did.
+
+**`find_slot` is a stopgap for the model: remove it after a retrain.** Telling
+the holes apart is the model's job. Once a model trained on these boards names
+the true slot by itself, delete `find_slot` with its helpers and `_SLOT_*`
+constants, the `decoys` argument, the `goal` and `seed` in a slide reply, the
+`decoy_holes` key in both ports, and their tests. The overshoot limit and the
+cached segmentation are the driver's own and stay.
+
+**GeeTest submits a slide that reaches the end of its track.** The verdict came
+back while the mouse was still moving, so an overshoot is not taken back. The
+overshoot is scaled to the room the track has left, not removed: a hand that
+never once passes its target is no hand.
+
 **A slider is steered by what the handle visibly moves, not by selectors or a
 ratio.** Generation 3 answers a slide with three points: the handle, a point on
 the part it moves, and where that point belongs. The driver presses the handle,

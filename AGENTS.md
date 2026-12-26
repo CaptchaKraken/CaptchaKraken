@@ -264,7 +264,7 @@ browser and the tab open with nothing cleared.
 | From | Call |
 |---|---|
 | An MCP client | `solve_captcha` with `cdp_url`, plus `url_contains` when several tabs are open |
-| A shell | `npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
+| A shell | `npx -y -p captchakraken@5.4.1 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
 | TypeScript | `solveOverCdp(cdpUrl, { urlContains })`, with `playwright-core` installed |
 | Python | `solve_over_cdp(cdp_url, url_contains)`, after `pip install "captchakraken[attach]"` |
 

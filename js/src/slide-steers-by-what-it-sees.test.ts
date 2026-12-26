@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { CaptchaKrakenSolver } from './solver';
+import { CaptchaKrakenSolver, slideRoom } from './solver';
 import { fakeDom, photographsItself } from './fake-dom.test';
 
 const ELEMENT = { x: 100, y: 60, width: 340, height: 220 };
@@ -144,4 +144,12 @@ test('a generation-2 slide finds its handle by selector and tracks whatever it m
   const rig = await drive({ action: 'drag', source_bounding_box: null, target_bounding_box: box(SLOT) }, { scope });
   assert.deepEqual(rig.presses, [[ELEMENT.x + HANDLE[0], ELEMENT.y + HANDLE[1]]]);
   assert.equal(rig.requests[0].seed, null);
+});
+
+test('a slide may overshoot only where its track has room', () => {
+  assert.equal(slideRoom(340, 58, 200, 2), 112);
+  assert.equal(slideRoom(340, 58, 218, 1), 0);
+  assert.equal(slideRoom(340, 282, -100, 1), 112);
+  assert.equal(slideRoom(340, 170, 50, 1), 0);
+  assert.equal(slideRoom(340, 58, [40, 12], 1), undefined);
 });
