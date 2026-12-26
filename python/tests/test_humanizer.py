@@ -379,6 +379,27 @@ class TestNoTeleport:
                 assert ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) ** 0.5 <= limit + 1e-6
 
 
+    @pytest.mark.parametrize("room", [0.0, 6.0])
+    @pytest.mark.parametrize("start,end", REACHES + [((300.0, 200.0), (90.0, 200.0))])
+    def test_an_overshoot_stays_within_the_room_it_is_given(self, start, end, room):
+        """Live 2026-12-26: a slide swung past its slot to the end of the track, and GeeTest submitted it there."""
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        length = (dx * dx + dy * dy) ** 0.5
+        for _ in range(50):
+            points, _ = humanize.trajectory(start, end, room=room)
+            assert max((p[0] - end[0]) * dx + (p[1] - end[1]) * dy for p in points) / length <= room + 1e-6
+            assert points[0] == start and points[-1] == end
+
+    def test_room_to_spare_leaves_the_path_as_drawn(self):
+        for seed in range(50):
+            free, roomy = (humanize.trajectory((66.0, 300.0), (166.0, 300.0), humanize.Motion(seed=seed), room=r) for r in (None, 500.0))
+            assert free == roomy
+
+    def test_a_free_hand_still_overshoots(self):
+        motion = humanize.Motion(seed=3)
+        assert max(p[0] for _ in range(100) for p in humanize.trajectory((66.0, 300.0), (278.0, 300.0), motion)[0]) > 279
+
+
 class TestSpeed:
     """A customer's three-icon board spent 2-3.6s of a 5s budget on the mouse; `fast` is the lever."""
 

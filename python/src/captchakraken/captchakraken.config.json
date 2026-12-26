@@ -19,7 +19,7 @@
     "the vendor's code on the wire; every other field is a list of CSS (or",
     "Playwright `xpath=`) selectors, except `response`, `checked`, `accepted` and",
     "`fresh` (one selector each), `banners` ([selector, verdict] pairs) and",
-    "`hold_completes` and `stills_only`",
+    "`hold_completes`, `stills_only`, `ordered_clicks` and `decoy_holes`",
     "(true or false). `note` is for people, not the solver.",
     "",
     "generic: the fallbacks tried after every vendor's own. `submit_text` is the",
@@ -56,7 +56,8 @@
     "refresh": "Inside the widget: the control that deals a new puzzle, pressed when the model answers `refresh`.",
     "hold_completes": "A press-and-hold that completes on its own once full, and resets when let go before it has: the fill reaching the answer's `to` is not a release, and the hold lasts until the widget says it is done.",
     "stills_only": "Every board this vendor deals is a still: none has ever been seen to animate, live or in training. The driver asks such a board at once instead of first filming it for the animation floor (4s a board); a still answer that fails still earns the recording on the next round. Unset, a vendor is filmed before it is asked.",
-    "ordered_clicks": "Some of this vendor's click puzzles ask for an order (\"click these in turn\"), and the model lists those targets in that order. Unset, a click's targets are a selection, pressed nearest the pointer first."
+    "ordered_clicks": "Some of this vendor's click puzzles ask for an order (\"click these in turn\"), and the model lists those targets in that order. Unset, a click's targets are a selection, pressed nearest the pointer first.",
+    "decoy_holes": "A slide board has holes the piece was not cut from (GeeTest deals two). The answer's hole is checked against the piece's own picture before the handle is taken there. Unset, the answer's target is used as given."
   },
   "custom": null,
   "vendors": {
@@ -159,6 +160,7 @@
     },
     "geetest": {
       "ordered_clicks": true,
+      "decoy_holes": true,
       "note": "v4's \"Click to verify\" bar opens the puzzle. Its container wears `geetest_freeze_wait` while the puzzle is open (`geetest_boxShow` only until a first wrong answer, after which the box stays up dealing a new one) and `geetest_success` once passed, so the checkbox matches only a bar that has not been clicked yet.",
       "hosts": [
         "geetest.com"

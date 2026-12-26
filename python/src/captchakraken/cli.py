@@ -87,7 +87,8 @@ def slide_step(req: dict) -> dict:
         return step(req["first"], req["probe"], req["current"], probe_s=req["probe_s"], s=req["s"],
                     goal=pt(req["goal"]), seed=pt(req.get("seed")), handle=pt(req.get("handle")),
                     bounds=tuple(req["bounds"]) if req.get("bounds") else None,
-                    history=req.get("history") or (), tol=float(req.get("tol") or 2.0))
+                    history=req.get("history") or (), tol=float(req.get("tol") or 2.0),
+                    decoys=bool(req.get("decoys")))
     except TrackingError as e:
         return {"error": str(e)}
 

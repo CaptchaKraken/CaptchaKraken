@@ -5,11 +5,30 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+## [5.4.1] - 2026-12-26
+
 ### Changed
 
 - `NoCaptchaFoundError` on a page with no vendor's captcha code no longer blames
   reCAPTCHA v3. It says a captcha you can see there is a custom one, and points
   to "A captcha the solver does not know" in `docs/usage.md`.
+
+### Fixed
+
+- **GeeTest slides no longer land on a decoy hole.** GeeTest darkens two holes
+  the piece was not cut from, and an answer could name one of them. It is now
+  checked against the picture on the piece before the slide. The check runs once
+  per slide and is on for vendors marked `decoy_holes` in the selector config. It
+  covers every model, the self-hosted v2 and v1.2 ones included, and is a stopgap
+  until they all tell the holes apart by themselves.
+- **A slide no longer swings to the end of its track.** The mouse path
+  overshoots as a hand does, and on some long slides that carried the handle to
+  the end of the track, where GeeTest submits it. It still overshoots, but by no
+  more than the track has room for.
+- **A slide looks for its piece once.** It was found again on every look, 0.3 to
+  0.6s each time on a busy machine.
+- **Python: a slider board is no longer filmed after a miss.** The new board was
+  recorded for 4s to see whether it moved. It does not.
 
 ## [5.4.0] - 2026-12-24
 

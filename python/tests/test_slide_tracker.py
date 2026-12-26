@@ -394,3 +394,137 @@ def test_a_piece_that_trails_its_handle_is_found_where_the_short_probe_gain_over
     b.slot = (b.x0 + goal_dx, b.slot[1])
     s, _, reply = _drive(b, b.centre(), b.goal)
     assert abs(b.centre(s)[0] - b.goal[0]) <= 3
+
+
+# ── which hole ───────────────────────────────────────────────────────────────
+
+# GeeTest's board: beside the true slot, a turned hole on the piece's row and a level one on another row.
+_TURNED, _OTHER_ROW = (-95, 0), (-40, 62)
+_HOLES = ((_TURNED, 20), (_OTHER_ROW, 0))
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+@pytest.mark.parametrize("seed", [3, 11, 29])
+@pytest.mark.parametrize("picked", [_TURNED, _OTHER_ROW])
+def test_an_answer_on_a_decoy_hole_is_moved_to_the_slot_the_piece_was_cut_from(picked, seed, scale):
+    b = JigsawBoard(holes=_HOLES, seed=seed, scale=scale)
+    wrong = (b.goal[0] + picked[0] * scale, b.goal[1] + picked[1] * scale)
+    kw = dict(probe_s=8 * scale, s=8 * scale, seed=b.centre(), handle=b.handle())
+    first, probe = b.render(0), b.render(8 * scale)
+    reply = st.slide_step(first, probe, probe, goal=wrong, decoys=True, **kw)
+    assert reply["goal"] == pytest.approx(b.goal, abs=2 * scale)
+    # A vendor not known to deal decoys is steered to the answer as given.
+    assert reply["goal"] != st.slide_step(first, probe, probe, goal=wrong, **kw)["goal"] == list(wrong)
+
+
+@pytest.mark.parametrize("off", [0.0, 1.0, -1.0])
+def test_an_answer_on_the_true_slot_is_left_exactly_as_given(off):
+    b = JigsawBoard(holes=_HOLES)
+    goal = (b.goal[0] + off, b.goal[1])
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, goal=goal, seed=b.centre(),
+                          handle=b.handle(), decoys=True)
+    assert reply["goal"] == list(goal)
+
+
+def test_what_the_probe_moved_is_worked_out_once_per_slide(monkeypatch):
+    asked = []
+    real = st.segment
+    monkeypatch.setattr(st, "segment", lambda *a: asked.append(1) or real(*a))
+    b, other = JigsawBoard(seed=3), JigsawBoard(seed=11)
+    _, moves, reply = _drive(b, b.centre(), b.goal)
+    assert moves >= 1 and reply["done"] and len(asked) == 1
+    # Another board is another question, even through the same files.
+    _drive(other, other.centre(), other.goal)
+    assert len(asked) == 2
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_a_detail_near_the_edge_settles_which_of_two_like_holes_is_the_slot(side):
+    """Live 2026-12-26: two hearts on one plank wall, and the handlebar in the piece's corner told them apart."""
+    b = JigsawBoard(holes=(((-95, 0), 0),))
+    y, x = np.mgrid[0:b.h, 0:b.w]
+    b.bg[:] = (170, 150, 60)
+    for seam in range(6, b.w, 19):          # evenly spaced, so the seams fit five planks away as well
+        b.bg[:, seam:seam + 2] *= 0.7
+    sx, sy = b.goal
+    b.bg[(np.abs(x - (sx + side * 13)) < 4) & (np.abs(y - sy) < 16)] = 30
+    mh, mw = b.mask.shape
+    top, left = int(b.slot[1]), int(b.slot[0])
+    edge = b.piece[..., 0] == 250
+    b.piece = np.where(edge[..., None], b.piece, b.bg[top:top + mh, left:left + mw])
+    b.ground = b.bg.copy()
+    for dx in (0, -95):
+        b.ground[top:top + mh, left + dx:left + dx + mw][b.mask > 0] *= 0.45
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, goal=(sx - 95, sy), seed=b.centre(),
+                          handle=b.handle(), decoys=True)
+    assert reply["goal"] == pytest.approx(b.goal, abs=2)
+
+
+def test_a_pattern_that_repeats_the_piece_is_not_taken_for_a_hole():
+    """Live 2026-12-26: on a dot screen the piece's dots fitted darker dots elsewhere, and a right answer was moved
+    onto ground with no hole in it."""
+    b = JigsawBoard()
+    y, x = np.mgrid[0:b.h, 0:b.w]
+    dots = (np.hypot(x % 9 - 4, y % 9 - 4) < 3)[..., None]
+    shade = np.where(x[..., None] < 145, 0.55, 1.0)
+    full = np.where(dots, (235.0, 225.0, 240.0), (60.0, 60.0, 190.0))
+    b.bg = np.clip(full * shade, 0, 255)
+    mh, mw = b.mask.shape
+    top, left = int(b.slot[1]), int(b.slot[0])
+    b.piece = np.where((b.piece[..., 0] == 250)[..., None], b.piece, full[top:top + mh, left:left + mw])
+    # Grain, as any screenshot has, a little more of it in the slot: the plain ground fits the piece the better of the two.
+    b.ground = b.bg + np.random.default_rng(2).normal(0, 3, (b.h, b.w, 1))
+    slot = b.bg[top:top + mh, left:left + mw] * 0.45 + np.random.default_rng(1).normal(0, 4, (mh, mw, 1))
+    b.ground[top:top + mh, left:left + mw][b.mask > 0] = slot[b.mask > 0]
+    b.ground = np.clip(b.ground, 0, 255)
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, goal=b.goal, seed=b.centre(),
+                          handle=b.handle(), decoys=True)
+    assert reply["goal"] == pytest.approx(b.goal, abs=2)
+
+
+def test_an_answer_beside_its_slot_is_moved_onto_it():
+    b = JigsawBoard(holes=_HOLES)
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, goal=(b.goal[0] + 9, b.goal[1]),
+                          seed=b.centre(), handle=b.handle(), decoys=True)
+    assert reply["goal"] == pytest.approx(b.goal, abs=1.5)
+
+
+def test_a_piece_the_answer_misnamed_is_found_by_what_moved_on_the_goals_row():
+    b = JigsawBoard(holes=_HOLES)
+    kw = dict(probe_s=8, s=8, goal=b.goal, seed=(b.centre()[0] + 95, b.centre()[1] - 50), handle=b.handle())
+    with pytest.raises(st.TrackingError):
+        st.slide_step(b.render(0), b.render(8), b.render(8), **kw)
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), decoys=True, **kw)
+    travel = b.goal[0] - b.centre()[0]
+    assert reply["goal"][0] - reply["seed"][0] == pytest.approx(travel, abs=2)
+
+
+def test_a_misnamed_piece_answered_onto_the_other_row_is_still_found():
+    b = JigsawBoard(holes=_HOLES)
+    goal = (b.goal[0] + _OTHER_ROW[0], b.goal[1] + _OTHER_ROW[1])
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, goal=goal, decoys=True,
+                          seed=(b.centre()[0] + 95, b.centre()[1] - 50), handle=b.handle())
+    assert reply["goal"][0] - reply["seed"][0] == pytest.approx(b.goal[0] - b.centre()[0], abs=2)
+
+
+@pytest.mark.parametrize("picked", [_TURNED, _OTHER_ROW, (0, 0), (8, 0), (-8, 0)])
+def test_an_answer_that_names_no_piece_is_checked_against_the_holes_too(picked):
+    b = JigsawBoard(holes=_HOLES)
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, decoys=True, handle=b.handle(),
+                          goal=(b.goal[0] + picked[0], b.goal[1] + picked[1]))
+    assert reply["goal"][0] - reply["seed"][0] == pytest.approx(b.goal[0] - b.centre()[0], abs=2)
+
+
+def test_with_no_outlined_hole_in_sight_the_answer_stands(monkeypatch):
+    b = JigsawBoard(holes=_HOLES)
+    monkeypatch.setattr(st, "_slot_outline", lambda gray, mask, shifts: np.zeros(len(shifts)))
+    goal = (b.goal[0] + _TURNED[0], b.goal[1])
+    reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, goal=goal, seed=b.centre(),
+                          handle=b.handle(), decoys=True)
+    assert reply["goal"] == list(goal)
+
+
+def test_a_shot_that_cannot_be_read_is_a_tracking_error(tmp_path):
+    gone = str(tmp_path / "gone.png")
+    with pytest.raises(st.TrackingError):
+        st.slide_step(gone, gone, gone, probe_s=8, s=8, goal=(1, 1))

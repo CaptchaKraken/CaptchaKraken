@@ -389,6 +389,23 @@ test('a reach never teleports and stays near the line between its ends', () => {
   }
 });
 
+// Live 2026-12-26: a slide swung past its slot to the end of the track, and GeeTest submitted it there.
+test('an overshoot stays within the room it is given', () => {
+  const reaches: [[number, number], [number, number]][] = [[[100, 100], [130, 110]], [[50, 50], [700, 500]], [[300, 200], [90, 200]]];
+  for (const room of [0, 6]) for (const [s, e] of reaches) {
+    const dx = e[0] - s[0], dy = e[1] - s[1], length = Math.hypot(dx, dy);
+    for (let k = 0; k < 50; k++) {
+      for (const p of trajectory(s, e, new Motion(), room)[0]) assert.ok(((p[0] - e[0]) * dx + (p[1] - e[1]) * dy) / length <= room + 1e-6);
+    }
+  }
+});
+
+test('room to spare leaves the path as drawn', () => {
+  for (let seed = 0; seed < 50; seed++) {
+    assert.deepEqual(trajectory([66, 300], [166, 300], new Motion(undefined, seed), 500), trajectory([66, 300], [166, 300], new Motion(undefined, seed)));
+  }
+});
+
 // Speed. A customer's three-icon board spent 2-3.6s of a 5s budget on the mouse; `fast` is the lever.
 const meanMoveMs = (motion: Motion) => {
   let total = 0;

@@ -570,6 +570,9 @@ SLIDE_PROBE_PX = 8.0
 # track: pushing on only carries the pointer away from the handle, and a vendor may cancel a drag that strays
 # (DataDome snapped its handle home about 110 px past the stop). Shot pixels at device scale 1.
 SLIDE_STALL_PX = 1.0
+# How far short of the end of its track an overshooting handle stays, in CSS px. GeeTest submits a handle that gets
+# there, and the end is an estimate, up to 5 px long.
+SLIDE_END_MARGIN_PX = 12.0
 
 # No prompt and no pictures both read as ready: waiting for `.prompt-text` to exist once paid the whole timeout
 # before every board of a challenge that draws none (tower_stack: 18s a round, 2/2 -> 0/2).
@@ -602,6 +605,16 @@ _RESOURCES_JS = """() => {
 def _offset(s: Any) -> Tuple[float, float]:
     """A slide travel as (dx, dy): a number runs along the track, a pair is a carried piece's own offset."""
     return (float(s[0]), float(s[1])) if isinstance(s, (list, tuple)) else (float(s), 0.0)
+
+
+def _slide_room(width: float, handle_x: float, s: Any, k: float) -> Optional[float]:
+    """How far past travel `s` the pointer may swing and stay clear of the end of the track, in CSS px. A track sits
+    centred in its widget, so a handle resting `handle_x` from one side stops that far from the other. A carried
+    piece has no track, so None."""
+    if isinstance(s, (list, tuple)):
+        return None
+    end, travel = width - 2 * handle_x, float(s) / k
+    return max(0.0, abs(end) - abs(travel) - SLIDE_END_MARGIN_PX) if end * travel > 0 else 0.0
 
 
 # A band whose background moved less than this (CSS px) did not roll. The first drag after a reload can leave every
@@ -724,6 +737,7 @@ class PageSolver:
 
     def _reset_animated_state(self) -> None:
         self._acted_on_board = False
+        self._slid_on_board = False
         # (page, is Firefox), asked once per page: see _draws_clips_offscreen.
         self._gecko: Optional[Tuple[Any, bool]] = None
         self._submitted_on_board = False
@@ -946,6 +960,7 @@ class PageSolver:
         self._refused_rounds = 0
         self._submits_at_clicks = None
         self._acted_on_board = False
+        self._slid_on_board = False
         self._submitted_on_board = False
         self._drop_pointer_history()
         self._apply_refusals()
@@ -1535,6 +1550,7 @@ class PageSolver:
             # A piece with no track is the handle itself, and what it moves is it.
             seed = handle if piece is not None else None
 
+        self._slid_on_board = True
         press = (element_box["x"] + handle[0], element_box["y"] + handle[1])
         probe = SLIDE_PROBE_PX if goal[0] >= (seed or handle)[0] else -SLIDE_PROBE_PX
         timeout = self.config.element_screenshot_timeout_ms
@@ -1547,12 +1563,15 @@ class PageSolver:
             rest = self._read_bands(bands) if bands else None
             self._screenshot(element, first, timeout_ms=timeout, scale="css")
             k = self._shot_scale(first, w)
+            self._human.room = _slide_room(w, handle[0], probe, 1.0) if seed != handle else None
             self._smooth_move(page, press[0] + probe, press[1])
             self._human.pause(PauseKind.PROBE)
             self._screenshot(element, probed, timeout_ms=timeout, scale="css")
             ask = dict(probe_s=probe * k, goal=(goal[0] * k, goal[1] * k), seed=seed and (seed[0] * k, seed[1] * k),
                        handle=(handle[0] * k, handle[1] * k), bounds=(-handle[0] * k, (w - handle[0]) * k),
                        tol=self.config.slide_tolerance_px * k)
+            table = self._sel.selectors.get(vendor) if vendor is not None else None
+            decoys = bool(table is not None and table.decoy_holes)
             rolling = None
             if rest is not None:
                 origin = (element_box["x"], element_box["y"])
@@ -1564,15 +1583,23 @@ class PageSolver:
             while True:
                 try:
                     reply = (self._band_step(bands, rest, rolling, s, rolled, k, ask["seed"], ask["bounds"], ask["tol"])
-                             if rolling is not None else slide_step(first, probed, look, s=s, history=history, **ask))
+                             if rolling is not None else slide_step(first, probed, look, s=s, history=history, decoys=decoys, **ask))
                 except TrackingError as exc:
                     _log(f"slider: {exc}; released where the handle is")
                     break
+                if decoys and rolling is None:
+                    # Checked once, on the first look; every later one steers for the hole that look settled on.
+                    decoys = False
+                    if math.dist(reply["goal"], ask["goal"]) > ask["tol"]:
+                        _log(f"slider: the piece's picture is in the hole at ({reply['goal'][0] / k:.0f}, "
+                             f"{reply['goal'][1] / k:.0f}), not where the answer put it")
+                    ask["goal"], ask["seed"] = tuple(reply["goal"]), reply["seed"] and tuple(reply["seed"])
                 if look is not probed:
                     history.append(reply["observation"])
                 if last is not None and _stalled(last, (s, reply["pos"]), k):
                     _log("slider: the part stopped following the handle; releasing at the end of its track")
                     dx, dy = _offset(last[0])
+                    self._human.room = 0.0
                     self._smooth_move(page, press[0] + dx / k, press[1] + dy / k)
                     break
                 last = (s, reply["pos"])
@@ -1584,6 +1611,7 @@ class PageSolver:
                     break
                 s = reply["next"]
                 dx, dy = _offset(s)
+                self._human.room = _slide_room(w, handle[0], s, k)
                 self._smooth_move(page, press[0] + dx / k, press[1] + dy / k)
                 self._human.pause(PauseKind.PROBE)
                 moves += 1
@@ -1592,6 +1620,7 @@ class PageSolver:
                     look = current
             self._human.pause(PauseKind.SETTLE)
         finally:
+            self._human.room = None
             try:
                 self._human.release(page)
             except Exception:
@@ -3005,7 +3034,9 @@ class PageSolver:
             # A round that failed arms the second look only while its board is still up. A board the vendor has
             # replaced (`_fresh_board` clears `_acted_on_board`) has failed nothing yet, and arming it anyway
             # filmed every still board after a solve's first miss: 4-8s each, a 41.8s session became 49s.
-            if attempt >= 2 and self._acted_on_board:
+            # Nor after a slide: the board was read as a still and answered as one, and GeeTest deals the next puzzle
+            # into the same box, so nothing says the board was replaced and the new still was filmed for 4s.
+            if attempt >= 2 and self._acted_on_board and not self._slid_on_board:
                 self._arm_animated_probe()
             self._bound_ask_to_the_budget()
             # The deadline, not the bare config: a recording extends it once per solve (`_grant_video_budget`), and
