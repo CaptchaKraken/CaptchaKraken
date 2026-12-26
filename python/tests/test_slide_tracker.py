@@ -507,11 +507,11 @@ def test_a_misnamed_piece_answered_onto_the_other_row_is_still_found():
     assert reply["goal"][0] - reply["seed"][0] == pytest.approx(b.goal[0] - b.centre()[0], abs=2)
 
 
-@pytest.mark.parametrize("picked", [_TURNED, (0, 0)])
+@pytest.mark.parametrize("picked", [_TURNED, _OTHER_ROW, (0, 0), (8, 0), (-8, 0)])
 def test_an_answer_that_names_no_piece_is_checked_against_the_holes_too(picked):
     b = JigsawBoard(holes=_HOLES)
     reply = st.slide_step(b.render(0), b.render(8), b.render(8), probe_s=8, s=8, decoys=True, handle=b.handle(),
-                          goal=(b.goal[0] + picked[0], b.goal[1]))
+                          goal=(b.goal[0] + picked[0], b.goal[1] + picked[1]))
     assert reply["goal"][0] - reply["seed"][0] == pytest.approx(b.goal[0] - b.centre()[0], abs=2)
 
 

@@ -1085,6 +1085,16 @@ def _same(x: Image, y: Image) -> bool:
     return x is y or (isinstance(x, str) and isinstance(y, str) and x == y)
 
 
+def _moved_piece(first: Image, probe: Image, handle: Optional[Point], goal: Optional[Point]) -> Segment:
+    """The piece by its motion alone: on the goal's row, or the largest that moved."""
+    try:
+        return _segment_once(first, probe, None, handle, goal)
+    except TrackingError:
+        if goal is None:
+            raise
+        return _segment_once(first, probe, None, handle, None)
+
+
 def _pixels(img: Image) -> bytes:
     """What a shot shows, as a key: a path is reused from slide to slide, so its name says nothing."""
     if isinstance(img, str):
@@ -1164,7 +1174,7 @@ def _slot_outline(gray: np.ndarray, mask: np.ndarray, shifts: np.ndarray) -> np.
     return best
 
 
-def find_slot(first: Image, seg: Segment, seed: Point, goal: Point) -> Point:
+def find_slot(first: Image, seg: Segment, seed: Optional[Point], goal: Point) -> Point:
     """`goal`, or the middle of the slot the piece was really cut from when `goal` is on a decoy or beside the slot.
 
     GeeTest darkens three holes on a board: the one the piece came from, a turned one on the same row, and a level one
@@ -1172,7 +1182,11 @@ def find_slot(first: Image, seg: Segment, seed: Point, goal: Point) -> Point:
     does: the true slot shows, dimmed, exactly what the piece shows. So the piece's pixels are compared with every
     hole along its own row, after fitting how much that place is dimmed.
 
-    A stopgap: remove it once the model names the true slot by itself (TRIBAL_KNOWLEDGE.md lists what goes with it).
+    `seed` is the answer's point on the piece. Without one the answer says which hole and not where in it, so the
+    middle of the piece goes to the middle of the slot.
+
+    A stopgap: remove it once every supported model, open ones included, names the true slot by itself
+    (TRIBAL_KNOWLEDGE.md lists what goes with it).
     """
     img = np.stack([_smooth(c, 0.7) for c in np.moveaxis(_colour(first), 2, 0)], axis=2)
     depth = ndimage.distance_transform_edt(seg.mask)
@@ -1194,10 +1208,11 @@ def find_slot(first: Image, seg: Segment, seed: Point, goal: Point) -> Point:
     score = np.where(outline >= _SLOT_OUTLINE * outline.max(), miss / (outline + 0.1), np.inf)
     chosen = int(np.argmin(score))
     best = int(np.argmin(np.where(np.abs(shifts - shifts[chosen]) <= width / 8, miss, np.inf)))
+    named, seed = seed is not None, seed if seed is not None else seg.centroid
     answered = np.abs(shifts - (goal[0] - seed[0]))
     if abs(goal[1] - seed[1]) < height / 2:
         if answered[best] <= width / 4:
-            near, fits, needed = miss[answered <= 2], miss[best], _SLOT_CLOSER
+            near, fits, needed = miss[answered <= 2], miss[best], _SLOT_CLOSER if named else 0.0
         else:
             near, fits, needed = score[answered <= width / 8], score[chosen], _SLOT_BETTER
         if len(near) and near.min() < needed * fits:
@@ -1223,19 +1238,15 @@ def slide_step(first: Image, probe: Image, current: Image, *, probe_s: Offset, s
     try:
         seg = _segment_once(first, probe, seed, handle, goal)
     except TrackingError:
-        if not decoys or seed is None:
+        if not decoys:
             raise
-        # The answer named something else as the piece (a magnifying glass, live 2026-12-26). What moved on the goal's
-        # row is the piece whatever it was called; on no row, the goal is a decoy's and the piece is what moved most.
-        seed = None
-        try:
-            seg = _segment_once(first, probe, None, handle, goal)
-        except TrackingError:
-            seg = _segment_once(first, probe, None, handle, None)
+        # The answer named something else as the piece (a magnifying glass, live 2026-12-26), or a decoy on another
+        # row. What moved on the goal's row is the piece whatever it was called; with none there, what moved most is.
+        named, seed = seed is not None, None
+        seg = _moved_piece(first, probe, handle, goal if named else None)
     if decoys and seg.kind == SLIDE and not seg.grabbed:
-        # Without a piece in the answer, any point of it will do: only the shift from it to its slot matters.
-        seed = seed if seed is not None else seg.centroid
         goal = find_slot(first, seg, seed, goal)
+        seed = seed if seed is not None else seg.centroid
     point = seed if seed is not None else seg.centroid
     a = _gray(first)
 

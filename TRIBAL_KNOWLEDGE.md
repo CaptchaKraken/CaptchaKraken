@@ -298,12 +298,14 @@ error nearer the edge, because on one board only a handlebar in the corner told
 two hearts apart. The outline is still needed: on a dot screen, plain ground
 fitted the piece better than its slot did.
 
-**`find_slot` is a stopgap for the model: remove it after a retrain.** Telling
-the holes apart is the model's job. Once a model trained on these boards names
-the true slot by itself, delete `find_slot` with its helpers and `_SLOT_*`
-constants, the `decoys` argument, the `goal` and `seed` in a slide reply, the
-`decoy_holes` key in both ports, and their tests. The overshoot limit and the
-cached segmentation are the driver's own and stay.
+**`find_slot` is a stopgap for the model: remove it once every supported model
+is retrained.** Telling the holes apart is the model's job. The open models need
+the check as much as the hosted one, so it goes only when every model this
+client supports names the true slot by itself, the open ones included. Then
+delete `find_slot` with its helpers and `_SLOT_*` constants, the `decoys`
+argument, the `goal` and `seed` in a slide reply, the `decoy_holes` key in both
+ports, and their tests. The overshoot limit and the cached segmentation are the
+driver's own and stay.
 
 **GeeTest submits a slide that reaches the end of its track.** The verdict came
 back while the mouse was still moving, so an overshoot is not taken back. The

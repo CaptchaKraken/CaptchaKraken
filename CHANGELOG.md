@@ -19,7 +19,8 @@ semantic versioning; v2 is a major, **breaking** release.
   the piece was not cut from, and an answer could name one of them. It is now
   checked against the picture on the piece before the slide. The check runs once
   per slide and is on for vendors marked `decoy_holes` in the selector config. It
-  is a stopgap, to be removed once a model tells the holes apart by itself.
+  covers every model, the self-hosted v2 and v1.2 ones included, and is a stopgap
+  until they all tell the holes apart by themselves.
 - **A slide no longer swings to the end of its track.** The mouse path
   overshoots as a hand does, and on some long slides that carried the handle to
   the end of the track, where GeeTest submits it. It still overshoots, but by no

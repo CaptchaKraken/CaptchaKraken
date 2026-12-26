@@ -257,9 +257,17 @@ def test_the_room_is_set_while_sliding_and_gone_after():
     assert pointer.room is None
 
 
-@pytest.mark.parametrize("board,table", [(JigsawBoard(), SLIDER_HANDLE_SELECTORS), (CarriedBoard(), PIECE_SELECTORS)])
-def test_a_generation_2_slide_lands_where_a_vendor_deals_decoys(board, table):
-    legacy = DragAction(action="drag", source_bounding_box=None, target_bounding_box=_norm(board.goal, board)).model_dump()
+_DECOYS = (((-95, 0), 20), ((-40, 62), 0))
+
+
+@pytest.mark.parametrize("board,table,off", [
+    (JigsawBoard(holes=_DECOYS), SLIDER_HANDLE_SELECTORS, (-95, 0)),
+    (JigsawBoard(holes=_DECOYS), SLIDER_HANDLE_SELECTORS, (-40, 62)),
+    (CarriedBoard(), PIECE_SELECTORS, (0, 0)),
+])
+def test_a_generation_2_slide_lands_where_a_vendor_deals_decoys(board, table, off):
+    picked = (board.goal[0] + off[0], board.goal[1] + off[1])
+    legacy = DragAction(action="drag", source_bounding_box=None, target_bounding_box=_norm(picked, board)).model_dump()
     solver, _, box, scope, travel = _rig(board, _OneControl(board, table))
     assert solver._execute_slide(None, None, scope, legacy, box, Vendor.GEETEST)
     s = travel()
