@@ -14,7 +14,7 @@ from slide_boards import CarriedBoard, DiscBoard, JigsawBoard
 
 from captchakraken.action_types import DragAction, SlideAction
 from captchakraken.page_solver import SLIDE_END_MARGIN_PX, PageSolver, PageSolverConfig, _slide_room
-from captchakraken.selectors import PIECE_SELECTORS, SLIDER_HANDLE_SELECTORS
+from captchakraken.selectors import PIECE_SELECTORS, SLIDER_HANDLE_SELECTORS, Vendor
 
 ORIGIN = (100.0, 60.0)    # where the widget sits on the page, in CSS pixels
 
@@ -255,3 +255,22 @@ def test_the_room_is_set_while_sliding_and_gone_after():
     assert solver._execute_slide(None, None, scope, _slide(board, board.centre(), board.goal).model_dump(), box)
     assert seen[0] is None and len(seen) > 2 and all(r is not None for r in seen[1:])
     assert pointer.room is None
+
+
+@pytest.mark.parametrize("board,table", [(JigsawBoard(), SLIDER_HANDLE_SELECTORS), (CarriedBoard(), PIECE_SELECTORS)])
+def test_a_generation_2_slide_lands_where_a_vendor_deals_decoys(board, table):
+    legacy = DragAction(action="drag", source_bounding_box=None, target_bounding_box=_norm(board.goal, board)).model_dump()
+    solver, _, box, scope, travel = _rig(board, _OneControl(board, table))
+    assert solver._execute_slide(None, None, scope, legacy, box, Vendor.GEETEST)
+    s = travel()
+    x = board.centre(0)[0] + s[0] if isinstance(s, tuple) else board.centre(s)[0]
+    assert abs(x - board.goal[0]) <= 2.0
+
+
+def test_a_slide_that_found_nothing_to_press_has_not_slid():
+    board = JigsawBoard()
+    legacy = DragAction(action="drag", source_bounding_box=None, target_bounding_box=_norm(board.goal, board)).model_dump()
+    solver, _, box, scope, _ = _rig(board)
+    solver._slid_on_board = False
+    assert not solver._execute_slide(None, None, scope, legacy, box)
+    assert not solver._slid_on_board

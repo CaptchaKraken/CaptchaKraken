@@ -3394,7 +3394,7 @@ export class CaptchaKrakenSolver {
       const rest = bands.length ? await this.readBands(bands) : null;
       await this.shot(element, first, timeout, 'disabled', undefined, 'css');
       const k = this.shotScale(first, w);
-      this.human.room = seed === handle ? undefined : slideRoom(w, handle[0], probe, 1);
+      this.human.room = seed && seed[0] === handle[0] && seed[1] === handle[1] ? undefined : slideRoom(w, handle[0], probe, 1);
       await this.performSmoothMove(page, press[0] + probe, press[1]);
       await this.human.pause(PauseKind.PROBE);
       await this.shot(element, probed, timeout, 'disabled', undefined, 'css');

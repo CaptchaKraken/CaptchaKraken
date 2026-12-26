@@ -1528,7 +1528,6 @@ class PageSolver:
         from .tool_calls.slide_tracker import TrackingError, slide_step
 
         self._acted_on_board = True
-        self._slid_on_board = True
         w, h = element_box["width"], element_box["height"]
 
         def at(bbox: Sequence[float]) -> Tuple[float, float]:
@@ -1551,6 +1550,7 @@ class PageSolver:
             # A piece with no track is the handle itself, and what it moves is it.
             seed = handle if piece is not None else None
 
+        self._slid_on_board = True
         press = (element_box["x"] + handle[0], element_box["y"] + handle[1])
         probe = SLIDE_PROBE_PX if goal[0] >= (seed or handle)[0] else -SLIDE_PROBE_PX
         timeout = self.config.element_screenshot_timeout_ms
@@ -1593,7 +1593,7 @@ class PageSolver:
                     if math.dist(reply["goal"], ask["goal"]) > ask["tol"]:
                         _log(f"slider: the piece's picture is in the hole at ({reply['goal'][0] / k:.0f}, "
                              f"{reply['goal'][1] / k:.0f}), not where the answer put it")
-                    ask["goal"], ask["seed"] = tuple(reply["goal"]), tuple(reply["seed"])
+                    ask["goal"], ask["seed"] = tuple(reply["goal"]), reply["seed"] and tuple(reply["seed"])
                 if look is not probed:
                     history.append(reply["observation"])
                 if last is not None and _stalled(last, (s, reply["pos"]), k):

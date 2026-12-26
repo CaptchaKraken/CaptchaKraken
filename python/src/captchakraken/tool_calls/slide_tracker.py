@@ -1088,8 +1088,11 @@ def _same(x: Image, y: Image) -> bool:
 def _pixels(img: Image) -> bytes:
     """What a shot shows, as a key: a path is reused from slide to slide, so its name says nothing."""
     if isinstance(img, str):
-        with open(img, "rb") as f:
-            return hashlib.sha256(f.read()).digest()
+        try:
+            with open(img, "rb") as f:
+                return hashlib.sha256(f.read()).digest()
+        except OSError as exc:
+            raise TrackingError(f"unreadable shot: {exc}") from exc
     return hashlib.sha256(repr(img.shape).encode() + np.ascontiguousarray(img).tobytes()).digest()
 
 
@@ -1098,7 +1101,8 @@ def _pixels(img: Image) -> bytes:
 _last_segment: Optional[Tuple[Any, Segment]] = None
 
 
-def _segment_once(first: Image, probe: Image, seed: Optional[Point], handle: Optional[Point], goal: Point) -> Segment:
+def _segment_once(first: Image, probe: Image, seed: Optional[Point], handle: Optional[Point],
+                  goal: Optional[Point]) -> Segment:
     global _last_segment
     # A seeded segmentation never reads the goal, which moves when the answer was on a decoy.
     key = (_pixels(first), _pixels(probe), seed, handle, None if seed is not None else goal)
@@ -1182,15 +1186,13 @@ def find_slot(first: Image, seg: Segment, seed: Point, goal: Point) -> Point:
     # The half grey level keeps a perfect fit from making every ratio infinite.
     miss = (clean + 0.5) * (whole + 0.5)
     hole = darker >= _SLOT_DARKER
-    if not hole.any():
-        return goal
     miss[~hole] = np.inf
     outline = ndimage.maximum_filter1d(np.where(hole, _slot_outline(_smooth(_gray(first), 0.7), seg.mask, shifts), 0.0), 9)
+    if not outline.any():
+        return goal
     # Which hole, by picture and outline; then where in it, by the picture alone, which is the sharper of the two.
     score = np.where(outline >= _SLOT_OUTLINE * outline.max(), miss / (outline + 0.1), np.inf)
     chosen = int(np.argmin(score))
-    if not np.isfinite(score[chosen]):
-        return goal
     best = int(np.argmin(np.where(np.abs(shifts - shifts[chosen]) <= width / 8, miss, np.inf)))
     answered = np.abs(shifts - (goal[0] - seed[0]))
     if abs(goal[1] - seed[1]) < height / 2:
@@ -1224,10 +1226,15 @@ def slide_step(first: Image, probe: Image, current: Image, *, probe_s: Offset, s
         if not decoys or seed is None:
             raise
         # The answer named something else as the piece (a magnifying glass, live 2026-12-26). What moved on the goal's
-        # row is the piece whatever it was called, and only the shift from it to its slot matters from here.
-        seg = _segment_once(first, probe, None, handle, goal)
-        seed = seg.centroid
-    if decoys and seed is not None and seg.kind == SLIDE and not seg.grabbed:
+        # row is the piece whatever it was called; on no row, the goal is a decoy's and the piece is what moved most.
+        seed = None
+        try:
+            seg = _segment_once(first, probe, None, handle, goal)
+        except TrackingError:
+            seg = _segment_once(first, probe, None, handle, None)
+    if decoys and seg.kind == SLIDE and not seg.grabbed:
+        # Without a piece in the answer, any point of it will do: only the shift from it to its slot matters.
+        seed = seed if seed is not None else seg.centroid
         goal = find_slot(first, seg, seed, goal)
     point = seed if seed is not None else seg.centroid
     a = _gray(first)
