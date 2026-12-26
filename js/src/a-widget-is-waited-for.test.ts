@@ -46,7 +46,7 @@ test('a widget that never draws is given up on at the timeout', async () => {
   const { solver } = driver(Infinity, 600);
   solver.vendorsOnTheWire = async () => [];
   const started = Date.now();
-  await assert.rejects(solver.solveImpl({}), /within 600ms \(no vendor captcha code loaded/);
+  await assert.rejects(solver.solveImpl({}), /within 600ms \(no vendor captcha code loaded on this page\)(?!.*v3).*'A captcha the solver does not know' in docs\/usage\.md/);
   assert.ok(Date.now() - started >= 600, 'gave up before the timeout');
 });
 

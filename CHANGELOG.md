@@ -3,6 +3,14 @@
 All notable changes to CaptchaKraken are documented here. This project follows
 semantic versioning; v2 is a major, **breaking** release.
 
+## [Unreleased]
+
+### Changed
+
+- `NoCaptchaFoundError` on a page with no vendor's captcha code no longer blames
+  reCAPTCHA v3. It says a captcha you can see there is a custom one, and points
+  to "A captcha the solver does not know" in `docs/usage.md`.
+
 ## [5.4.0] - 2026-12-24
 
 ### Added

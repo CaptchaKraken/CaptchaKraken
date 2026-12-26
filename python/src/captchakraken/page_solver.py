@@ -1675,8 +1675,10 @@ class PageSolver:
         base = f"no interactive captcha widget detected within {self.config.detection_timeout_ms}ms"
         loaded = self.vendors_on_the_wire(page)
         if not loaded:
-            return (f"{base} (no vendor captcha code loaded on this page — likely reCAPTCHA v3 / "
-                    "invisible, or a click-triggered challenge that has not been triggered)")
+            return (f"{base} (no vendor captcha code loaded on this page). If the page shows a captcha, it is a custom "
+                    "one the solver does not know: describe it as in 'A captcha the solver does not know' in "
+                    "docs/usage.md. If it shows none, there is nothing to solve, or the captcha only appears after an "
+                    "action such as submitting the form")
         framed = self._unmatched_vendor_frames(page)
         if framed:
             return (f"{base}, BUT {'/'.join(framed)} is showing a frame that matches nothing in SELECTORS. The "

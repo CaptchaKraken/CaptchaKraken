@@ -43,7 +43,7 @@ Don't trust `package.json` or CI. Read the server's own error text:
 | Message | Version |
 |---|---|
 | `No interactive captcha widget detected (likely reCAPTCHA v3 / invisible or a click-triggered challenge). Failing fast.` | **2.x** (stale) |
-| `No interactive captcha widget detected (no vendor captcha code loaded on this page — …)` | 3.x |
+| `No interactive captcha widget detected (no vendor captcha code loaded on this page …)` | 3.x |
 | `No interactive captcha widget detected, BUT <vendor> code IS loaded and running on this page. …` | 3.x; the vendor's markup no longer matches `SELECTORS` |
 
 If you see the 2.x message, apply the fix above and redeploy.

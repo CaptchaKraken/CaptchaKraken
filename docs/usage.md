@@ -61,7 +61,8 @@ with sync_playwright() as p:
 
 Errors are typed, because they mean different things about the page:
 `NoCaptchaFoundError` (no widget appeared within `detection_timeout_ms` —
-reCAPTCHA v3 / invisible, nothing to solve), `VendorBlockedError` (the vendor
+reCAPTCHA v3 / invisible, nothing to solve, or
+[a captcha the solver does not know](#a-captcha-the-solver-does-not-know)), `VendorBlockedError` (the vendor
 refused to serve this client at all), `UnsupportedChallengeError` (the model had
 no usable answer on any round), `AnimatedChallengeError` (an animated challenge
 we could not RECORD — note this no longer means "the challenge moves"; a moving
