@@ -327,7 +327,7 @@ five, so catch it last or it swallows them:
 
 | Error | Meaning | Do |
 |---|---|---|
-| `NoCaptchaFoundError` | No interactive widget appeared within `detection_timeout_ms` (15 s) — reCAPTCHA v3 / invisible, or one that only triggers on user action | Continue — this is not a failure |
+| `NoCaptchaFoundError` | No interactive widget appeared within `detection_timeout_ms` (15 s) — reCAPTCHA v3 / invisible, one that only triggers on user action, or a custom captcha the solver does not know | Continue — this is not a failure |
 | `VendorBlockedError` | The vendor refused to serve this client at all (rate-limited, or its try-again-later screen) | Stop; a retry from the same browser and network will be refused too |
 | `UnsupportedChallengeError` | The model had no usable answer on every round until `max_solve_loops` ran out | Skip, or retry to get a different puzzle |
 | `AnimatedChallengeError` | An animated challenge could not be **recorded** (the element refuses to screenshot, or the recording decodes to nothing) | Retry |

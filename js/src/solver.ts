@@ -1565,7 +1565,7 @@ export class CaptchaKrakenSolver {
     const base = `No interactive captcha widget detected within ${waitedMs}ms`;
     const loaded = await this.vendorsOnTheWire(page);
     if (!loaded.length) {
-      return `${base} (no vendor captcha code loaded on this page — likely reCAPTCHA v3 / invisible, or a click-triggered challenge that has not been triggered).`;
+      return `${base} (no vendor captcha code loaded on this page). If the page shows a captcha, it is a custom one the solver does not know: describe it as in 'A captcha the solver does not know' in docs/usage.md. If it shows none, there is nothing to solve, or the captcha only appears after an action such as submitting the form.`;
     }
     const framed = await this.unmatchedVendorFrames(page);
     if (framed.length) {
