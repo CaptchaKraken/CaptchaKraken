@@ -15,6 +15,9 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ### Fixed
 
+- **The Python client installs next to `camoucat`.** Both pinned an exact
+  `myuri`, and not the same one, so pip refused the pair. The client now accepts
+  any `myuri` 5.1.
 - **A slide waits for its own submission.** A browser can hold the request that
   submits a released slide for a second or more. The next round then began on a
   handle still out on its track, and that slide was lost. The solver now waits
