@@ -134,9 +134,39 @@ def test_an_answer_heard_before_its_request_leaves_nothing_awaited():
     assert log.awaiting_reply, "another request's answer was taken for this one's"
 
 
+def test_a_promised_request_is_awaited_before_it_is_heard():
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    page.emit("response", Response(page.emit("request", Request())))    # the board's telemetry while the hand moves
+    log.expect_request()
+    assert log.awaiting_reply
+    page.emit("request", Request("image"))
+    assert log.awaiting_reply, "a picture was taken for the answer's own request"
+    request = page.emit("request", Request())
+    assert log.awaiting_reply
+    page.emit("response", Response(request))
+    assert not log.awaiting_reply
+    log.expect_request()
+    log.begin_answer()
+    assert not log.awaiting_reply, "the last answer's promise was carried into the next"
+
+
+def test_a_promised_request_whose_answer_is_heard_first_is_kept():
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    log.expect_request()
+    request = Request()
+    page.emit("response", Response(request))
+    page.emit("request", request)
+    assert not log.awaiting_reply
+
+
 def test_a_page_that_cannot_be_listened_to_awaits_nothing():
     log = VerdictLog(object())
     log.begin_answer()
+    log.expect_request()
     assert not log.awaiting_reply
     log.close()
 
@@ -262,6 +292,36 @@ def test_a_request_sent_during_the_windows_last_look_is_still_waited_for():
         solver._solve_impl(page, _now(), [])
     assert "answered" in state and state["started"][1] >= state["answered"], \
         "the next round began before the page had its answer"
+
+
+@pytest.mark.parametrize("sends", [True, False])
+def test_a_release_is_waited_on_before_its_request_is_heard(sends):
+    """A browser can hold a request for seconds before it announces it, and the next slide then began on a handle still
+    out on its track, waiting to be judged."""
+    page = Page()
+    solver, state = _driver(page)
+    state["in_solve_single"] = False
+    begin = solver._solve_single
+
+    def slide(*args):
+        done = begin(*args)
+        solver._verdicts.expect_request()
+        return done
+
+    def look():
+        if sends and len(state["started"]) == 1 and not state["sent"] and _now() - state["started"][0] >= LATE_MS:
+            state["sent"].append(page.emit("request", Request()))
+            page.emit("response", Response(state["sent"][0]))
+            state["answered"] = _now()
+
+    solver._solve_single, state["on_look"] = slide, look
+    with pytest.raises(CaptchaSolveError):
+        solver._solve_impl(page, _now(), [])
+    if sends:
+        assert state["started"][1] >= state["answered"] + WINDOW_MS * 0.9
+        assert _gap(state) < CEILING_MS
+    else:
+        assert (WINDOW_MS + CEILING_MS) * 0.95 <= _gap(state) < CEILING_MS * 3
 
 
 def test_a_request_that_is_never_answered_holds_a_round_no_longer_than_the_ceiling():

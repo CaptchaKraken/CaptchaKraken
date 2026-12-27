@@ -3450,6 +3450,8 @@ export class CaptchaKrakenSolver {
       await this.human.pause(PauseKind.SETTLE);
     } finally {
       this.human.room = undefined;
+      // A board that has taken a Verify from us is submitted by that button, not by the release.
+      if (!this.submittedOnBoard) this.verdicts?.expectRequest();
       try { await this.human.release(page); } catch { /* the page may have navigated */ }
       for (const f of [first, probed, current]) unlink(f);
     }

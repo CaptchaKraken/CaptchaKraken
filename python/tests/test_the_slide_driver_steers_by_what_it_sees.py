@@ -5,6 +5,7 @@ tracker's reading of the shots alone. A generation-3 slide must never ask the pa
 generation-2 sourceless drag still lands with the handle found by one.
 """
 
+import types
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
@@ -282,3 +283,16 @@ def test_a_slide_that_found_nothing_to_press_has_not_slid():
     solver._slid_on_board = False
     assert not solver._execute_slide(None, None, scope, legacy, box)
     assert not solver._slid_on_board
+
+
+@pytest.mark.parametrize("takes_verify", [False, True])
+def test_a_release_promises_the_request_that_submits_it(takes_verify):
+    """Told before the hand lets go, or a board that asks at once would be missed. A board that takes a Verify is
+    submitted by that button, so its release promises nothing."""
+    board = JigsawBoard(ratio=1.0)
+    solver, pointer, box, scope, _ = _rig(board)
+    told: List[int] = []
+    solver._verdicts = types.SimpleNamespace(expect_request=lambda: told.append(pointer.releases))
+    solver._submitted_on_board = takes_verify
+    assert solver._execute_slide(None, None, scope, _slide(board, board.centre(), board.goal).model_dump(), box)
+    assert told == ([] if takes_verify else [0])

@@ -96,9 +96,28 @@ test('the verdict is readable before its request stops being awaited', async () 
   assert.equal(log.awaitingReply, false);
 });
 
+test('a promised request is awaited before it is heard', () => {
+  const page = listeningPage();
+  const log = new VerdictLog(page as any);
+  log.beginAnswer();
+  page.emit('response', response(page.emit('request', request())));    // the board's telemetry while the hand moves
+  log.expectRequest();
+  assert.equal(log.awaitingReply, true);
+  page.emit('request', request('image'));
+  assert.equal(log.awaitingReply, true, "a picture was taken for the answer's own request");
+  const sent = page.emit('request', request());
+  assert.equal(log.awaitingReply, true);
+  page.emit('response', response(sent));
+  assert.equal(log.awaitingReply, false);
+  log.expectRequest();
+  log.beginAnswer();
+  assert.equal(log.awaitingReply, false, "the last answer's promise was carried into the next");
+});
+
 test('a page that cannot be listened to awaits nothing', async () => {
   const log = new VerdictLog({} as any);
   log.beginAnswer();
+  log.expectRequest();
   assert.equal(log.awaitingReply, false);
   await log.close();
 });
@@ -216,6 +235,36 @@ test("a request sent during the window's last look is still waited for", async (
   assert.ok(state.answered !== null && state.started[1] >= state.answered,
     'the next round began before the page had its answer');
 });
+
+for (const sends of [true, false]) {
+  test(`a release is waited on before its request is heard: ${sends ? 'sent late' : 'never sent'}`, async () => {
+    // A browser can hold a request for seconds before it announces it, and the next slide then began on a handle still
+    // out on its track, waiting to be judged.
+    const page = listeningPage();
+    const { solver, state } = driver(page);
+    state.inSolveSingle = false;
+    const begin = solver.solveSingle;
+    solver.solveSingle = async () => {
+      const done = await begin();
+      solver.verdicts.expectRequest();
+      return done;
+    };
+    state.onLook = () => {
+      if (sends && state.started.length === 1 && !state.sent.length && Date.now() - state.started[0] >= LATE_MS) {
+        state.sent.push(page.emit('request', request()));
+        page.emit('response', response(state.sent[0]));
+        state.answered = Date.now();
+      }
+    };
+    await assert.rejects(solver.solveImpl(page));
+    if (sends) {
+      assert.ok(state.started[1] >= state.answered! + WINDOW_MS * 0.9, 'the next round began before the answer had its window');
+      assert.ok(gap(state) < CEILING_MS, `held for ${gap(state)}ms`);
+    } else {
+      assert.ok(gap(state) >= (WINDOW_MS + CEILING_MS) * 0.95 && gap(state) < CEILING_MS * 3, `held for ${gap(state)}ms`);
+    }
+  });
+}
 
 test('a request that is never answered holds a round no longer than the ceiling', async () => {
   const page = listeningPage();

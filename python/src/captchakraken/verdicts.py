@@ -278,6 +278,8 @@ class VerdictLog:
         self._deals: Dict[Vendor, int] = {}
         #: Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet.
         self._unanswered: List[Any] = []
+        #: What the driver did submits by itself, and the request that does it has not been heard yet.
+        self._expected = False
         #: How many of those requests have been answered.
         self.replies = 0
         # The async driver runs each callback on a thread of its own: an answer can be heard before its request,
@@ -300,6 +302,7 @@ class VerdictLog:
         if not _is_scripted(request):
             return
         with self._heard:
+            self._expected = False
             if request in self._answered_since:
                 self.replies += 1
             else:
@@ -319,11 +322,17 @@ class VerdictLog:
         with self._heard:
             self._unanswered.clear()
             self._answered_since.clear()
+            self._expected = False
+
+    def expect_request(self) -> None:
+        """What the driver does next submits by itself, as a slide does on release. A browser can hold that request for
+        seconds before it announces it, so until it is heard its answer is awaited all the same."""
+        self._expected = any(event == "request" for event, _ in self._listeners)
 
     @property
     def awaiting_reply(self) -> bool:
-        """Whether the page is still waiting for an answer to something it asked after the driver acted."""
-        return bool(self._unanswered)
+        """Whether the page is still waiting for an answer to something it asked, or is about to, after the driver acted."""
+        return self._expected or bool(self._unanswered)
 
     def _on_response(self, response: Any) -> None:
         # A verdict being read keeps its request awaited: it stops only once what it said can be read.

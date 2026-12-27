@@ -1621,6 +1621,9 @@ class PageSolver:
             self._human.pause(PauseKind.SETTLE)
         finally:
             self._human.room = None
+            # A board that has taken a Verify from us is submitted by that button, not by the release.
+            if self._verdicts is not None and not self._submitted_on_board:
+                self._verdicts.expect_request()
             try:
                 self._human.release(page)
             except Exception:

@@ -33,6 +33,8 @@ interface Rig {
   releases: number;
   requests: any[];
   asked: string[];
+  /** How many releases there had been each time the driver said one was about to be submitted. */
+  promised: number[];
 }
 
 /**
@@ -40,14 +42,16 @@ interface Rig {
  * the pointer exactly as the real one reads it off the pixels, and plans with the ratio it was told about.
  */
 async function drive(action: any, opts: { dpr?: number; ratio?: number; grabbed?: boolean; lost?: boolean;
-  scope?: any; stop?: number } = {}): Promise<Rig> {
+  scope?: any; stop?: number; takesVerify?: boolean } = {}): Promise<Rig> {
   const dpr = opts.dpr ?? 1;
   const ratio = opts.ratio ?? 1.27;
-  const rig: Rig = { presses: [], moves: [], releases: 0, requests: [], asked: [] };
+  const rig: Rig = { presses: [], moves: [], releases: 0, requests: [], asked: [], promised: [] };
   let at: [number, number] = [0, 0];
   let down: [number, number] | null = null;
 
   const solver: any = photographsItself(new CaptchaKrakenSolver({}));
+  solver.verdicts = { expectRequest: () => { rig.promised.push(rig.releases); } };
+  solver.submittedOnBoard = opts.takesVerify ?? false;
   solver.human = {
     at: [0, 0],
     move: async (_p: unknown, xy: [number, number]) => { at = [xy[0], xy[1]]; rig.moves.push(at); },
@@ -144,6 +148,12 @@ test('a generation-2 slide finds its handle by selector and tracks whatever it m
   const rig = await drive({ action: 'drag', source_bounding_box: null, target_bounding_box: box(SLOT) }, { scope });
   assert.deepEqual(rig.presses, [[ELEMENT.x + HANDLE[0], ELEMENT.y + HANDLE[1]]]);
   assert.equal(rig.requests[0].seed, null);
+});
+
+test('a release promises the request that submits it, unless the board takes a Verify', async () => {
+  // Told before the hand lets go, or a board that asks at once would be missed.
+  assert.deepEqual((await drive(slide)).promised, [0]);
+  assert.deepEqual((await drive(slide, { takesVerify: true })).promised, []);
 });
 
 test('a slide may overshoot only where its track has room', () => {

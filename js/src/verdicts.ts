@@ -261,10 +261,14 @@ export class VerdictLog {
   private pending: Promise<void>[] = [];
   /** Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet. */
   private readonly unanswered = new Set<PlaywrightRequest>();
+  /** What the driver did submits by itself, and the request that does it has not been heard yet. */
+  private expected = false;
   /** How many of those requests have been answered. */
   replies = 0;
   private readonly onRequest = (request: PlaywrightRequest): void => {
-    if (isScripted(request)) this.unanswered.add(request);
+    if (!isScripted(request)) return;
+    this.expected = false;
+    this.unanswered.add(request);
   };
   private readonly answered = (request: PlaywrightRequest | undefined): void => {
     if (request && this.unanswered.delete(request)) this.replies++;
@@ -313,11 +317,18 @@ export class VerdictLog {
   /** The driver is about to act on the widget: what the page asks its server from here on is about that. */
   beginAnswer(): void {
     this.unanswered.clear();
+    this.expected = false;
   }
 
-  /** Whether the page is still waiting for an answer to something it asked after the driver acted. */
+  /** What the driver does next submits by itself, as a slide does on release. A browser can hold that request for
+   *  seconds before it announces it, so until it is heard its answer is awaited all the same. */
+  expectRequest(): void {
+    this.expected = this.listening;
+  }
+
+  /** Whether the page is still waiting for an answer to something it asked, or is about to, after the driver acted. */
   get awaitingReply(): boolean {
-    return this.unanswered.size > 0;
+    return this.expected || this.unanswered.size > 0;
   }
   /** What each vendor's network said about its current board: true moves, false is still. */
   private readonly motion = new Map<Vendor, boolean>();
