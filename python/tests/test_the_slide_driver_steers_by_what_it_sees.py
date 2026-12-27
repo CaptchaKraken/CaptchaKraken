@@ -292,7 +292,7 @@ def test_a_release_promises_the_request_that_submits_it(takes_verify):
     board = JigsawBoard(ratio=1.0)
     solver, pointer, box, scope, _ = _rig(board)
     told: List[int] = []
-    solver._verdicts = types.SimpleNamespace(expect_request=lambda: told.append(pointer.releases))
+    solver._verdicts = types.SimpleNamespace(expect_request=lambda vendor: told.append((vendor, pointer.releases)))
     solver._submitted_on_board = takes_verify
-    assert solver._execute_slide(None, None, scope, _slide(board, board.centre(), board.goal).model_dump(), box)
-    assert told == ([] if takes_verify else [0])
+    assert solver._execute_slide(None, None, scope, _slide(board, board.centre(), board.goal).model_dump(), box, Vendor.YIDUN)
+    assert told == ([] if takes_verify else [(Vendor.YIDUN, 0)])

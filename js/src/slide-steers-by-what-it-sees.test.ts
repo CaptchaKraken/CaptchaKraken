@@ -33,8 +33,8 @@ interface Rig {
   releases: number;
   requests: any[];
   asked: string[];
-  /** How many releases there had been each time the driver said one was about to be submitted. */
-  promised: number[];
+  /** The vendor named each time the driver said a slide was about to be submitted, and how many releases there had been. */
+  promised: [string, number][];
 }
 
 /**
@@ -50,7 +50,7 @@ async function drive(action: any, opts: { dpr?: number; ratio?: number; grabbed?
   let down: [number, number] | null = null;
 
   const solver: any = photographsItself(new CaptchaKrakenSolver({}));
-  solver.verdicts = { expectRequest: () => { rig.promised.push(rig.releases); } };
+  solver.verdicts = { expectRequest: (vendor: string) => { rig.promised.push([vendor, rig.releases]); } };
   solver.submittedOnBoard = opts.takesVerify ?? false;
   solver.human = {
     at: [0, 0],
@@ -81,7 +81,7 @@ async function drive(action: any, opts: { dpr?: number; ratio?: number; grabbed?
     screenshot: async ({ path: p }: { path: string }) => writePng(p, ELEMENT.width * dpr, ELEMENT.height * dpr),
   };
   const scope = opts.scope ?? { locator: (sel: string) => { rig.asked.push(sel); return fakeDom([]).locator(sel); } };
-  assert.equal(await solver.executeSlide({}, element, scope, action, ELEMENT), true);
+  assert.equal(await solver.executeSlide({}, element, scope, action, ELEMENT, 'yidun'), true);
   return rig;
 }
 
@@ -152,7 +152,7 @@ test('a generation-2 slide finds its handle by selector and tracks whatever it m
 
 test('a release promises the request that submits it, unless the board takes a Verify', async () => {
   // Told before the hand lets go, or a board that asks at once would be missed.
-  assert.deepEqual((await drive(slide)).promised, [0]);
+  assert.deepEqual((await drive(slide)).promised, [['yidun', 0]]);
   assert.deepEqual((await drive(slide, { takesVerify: true })).promised, []);
 });
 

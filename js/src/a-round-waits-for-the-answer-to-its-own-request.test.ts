@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Phase, Verdict } from './kinds';
+import { Phase, Vendor, Verdict } from './kinds';
 import { CaptchaKrakenSolver } from './solver';
 import { PhaseBudget } from './timing';
 import { VerdictLog } from './verdicts';
@@ -19,7 +19,7 @@ const WINDOW_MS = 40;
 const CEILING_MS = 400;
 const LATE_MS = 150;
 
-const request = (kind = 'fetch') => ({ resourceType: () => kind });
+const request = (kind = 'fetch', url = 'https://example.test/verify') => ({ resourceType: () => kind, url: () => url });
 
 function response(of: object, url = 'https://example.test/verify', body = '', whileRead: () => void = () => {}) {
   return { url: () => url, status: () => 200, request: () => of, text: async () => { whileRead(); return body; } };
@@ -112,6 +112,23 @@ test('a promised request is awaited before it is heard', () => {
   log.expectRequest();
   log.beginAnswer();
   assert.equal(log.awaitingReply, false, "the last answer's promise was carried into the next");
+});
+
+test('a promise to a vendor whose judge is known is kept only by that judge', async () => {
+  // The page's own traffic, analytics on a busy site, must not end the wait for a slide still to be judged.
+  const page = listeningPage();
+  const log = new VerdictLog(page as any);
+  log.beginAnswer();
+  log.expectRequest(Vendor.GEETEST);
+  page.emit('response', response(page.emit('request', request('fetch', 'https://example.test/collect'))));
+  const other = 'https://api.hcaptcha.com/checkcaptcha/x';
+  page.emit('response', response(page.emit('request', request('fetch', other)), other));
+  await log.fresh();
+  assert.equal(log.awaitingReply, true, "another request was taken for the slide's own");
+  const judge = 'https://gcaptcha4.geetest.com/verify?callback=x';
+  page.emit('response', response(page.emit('request', request('script', judge)), judge));
+  await log.fresh();
+  assert.equal(log.awaitingReply, false);
 });
 
 test('a page that cannot be listened to awaits nothing', async () => {

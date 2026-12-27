@@ -82,6 +82,7 @@ export interface PlaywrightResponse {
 /** A network request as Playwright and Puppeteer both shape it. */
 export interface PlaywrightRequest {
   resourceType?(): string;
+  url?(): string;
 }
 
 /** The page's network events the driver hears: a response, and a request as it is sent or as it fails. */

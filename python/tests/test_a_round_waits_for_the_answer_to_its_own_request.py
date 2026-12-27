@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from captchakraken.kinds import Phase, Verdict  # noqa: E402
+from captchakraken.kinds import Phase, Vendor, Verdict  # noqa: E402
 from captchakraken.page_solver import CaptchaSolveError, PageSolver, PageSolverConfig, _now  # noqa: E402
 from captchakraken.timing import PhaseBudget  # noqa: E402
 from captchakraken.verdicts import VerdictLog  # noqa: E402
@@ -25,8 +25,8 @@ WINDOW_MS, CEILING_MS, LATE_MS = 40, 400, 150
 
 
 class Request:
-    def __init__(self, resource_type: str = "fetch") -> None:
-        self.resource_type = resource_type
+    def __init__(self, resource_type: str = "fetch", url: str = "https://example.test/verify") -> None:
+        self.resource_type, self.url = resource_type, url
 
 
 class Response:
@@ -150,6 +150,43 @@ def test_a_promised_request_is_awaited_before_it_is_heard():
     log.expect_request()
     log.begin_answer()
     assert not log.awaiting_reply, "the last answer's promise was carried into the next"
+
+
+def test_a_promise_to_a_vendor_whose_judge_is_known_is_kept_only_by_that_judge():
+    """The page's own traffic, analytics on a busy site, must not end the wait for a slide still to be judged."""
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    log.expect_request(Vendor.GEETEST)
+    page.emit("response", Response(page.emit("request", Request(url="https://example.test/collect"))))
+    page.emit("response", Response(page.emit("request", Request(url="https://api.hcaptcha.com/checkcaptcha/x"))))
+    assert log.awaiting_reply, "another request was taken for the slide's own"
+    judged = page.emit("request", Request("script", "https://gcaptcha4.geetest.com/verify?callback=x"))
+    page.emit("response", Response(judged, judged.url))
+    assert not log.awaiting_reply
+
+
+@pytest.mark.parametrize("answered_first", [False, True])
+def test_a_promise_is_dropped_only_once_its_request_is_on_record(answered_first):
+    """The round reads the log while a callback runs on another thread: a moment with neither the promise nor the
+    request on record would end its wait."""
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    log.expect_request()
+    request, seen = Request(), []
+
+    class Watched(list):
+        def append(self, item):
+            seen.append(log._expected)
+            super().append(item)
+
+    log._unanswered = Watched()
+    if answered_first:
+        page.emit("response", Response(request))
+    page.emit("request", request)
+    assert (log.replies, seen) == ((1, []) if answered_first else (0, [True]))
+    assert log.awaiting_reply is not answered_first
 
 
 def test_a_promised_request_whose_answer_is_heard_first_is_kept():

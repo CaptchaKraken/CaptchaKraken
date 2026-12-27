@@ -1623,7 +1623,7 @@ class PageSolver:
             self._human.room = None
             # A board that has taken a Verify from us is submitted by that button, not by the release.
             if self._verdicts is not None and not self._submitted_on_board:
-                self._verdicts.expect_request()
+                self._verdicts.expect_request(vendor)
             try:
                 self._human.release(page)
             except Exception:
@@ -3151,9 +3151,11 @@ class PageSolver:
                 _delay(cfg.post_solve_outcome_poll_ms)
                 # Asked again here, not only before the look: a look takes long enough for the page to send its
                 # request, or to get its answer, while it runs.
+                # Whether a reply is awaited is read before the count of them: one that lands between the two is counted.
+                awaiting = verdicts.awaiting_reply
                 if did_interact and verdicts.replies != replies and _now() < ceiling:
                     deadline, replies = _now() + window_ms, verdicts.replies
-                held = did_interact and verdicts.awaiting_reply and deadline <= _now() < ceiling
+                held = did_interact and awaiting and deadline <= _now() < ceiling
             verdict_ms = (time.perf_counter() - t0) * 1000.0
             if self._budget is not None:
                 self._budget.add(Phase.AWAIT_VERDICT if did_interact else Phase.POST_SUBMIT_DELAY, verdict_ms)

@@ -263,12 +263,13 @@ export class VerdictLog {
   private readonly unanswered = new Set<PlaywrightRequest>();
   /** What the driver did submits by itself, and the request that does it has not been heard yet. */
   private expected = false;
+  private expectedFrom: Vendor | undefined;
   /** How many of those requests have been answered. */
   replies = 0;
   private readonly onRequest = (request: PlaywrightRequest): void => {
     if (!isScripted(request)) return;
-    this.expected = false;
     this.unanswered.add(request);
+    if (this.expected && this.keepsThePromise(request)) this.expected = false;
   };
   private readonly answered = (request: PlaywrightRequest | undefined): void => {
     if (request && this.unanswered.delete(request)) this.replies++;
@@ -321,9 +322,20 @@ export class VerdictLog {
   }
 
   /** What the driver does next submits by itself, as a slide does on release. A browser can hold that request for
-   *  seconds before it announces it, so until it is heard its answer is awaited all the same. */
-  expectRequest(): void {
+   *  seconds before it announces it, so until it is heard its answer is awaited all the same. A vendor whose judge
+   *  `VERDICT_ENDPOINTS` names is asked there; for any other, the page's next scripted request is taken for it. */
+  expectRequest(vendor?: Vendor): void {
+    this.expectedFrom = vendor;
     this.expected = this.listening;
+  }
+
+  private keepsThePromise(request: PlaywrightRequest): boolean {
+    if (!this.expectedFrom || !VERDICT_ENDPOINTS[this.expectedFrom]) return true;
+    try {
+      return endpointFor(request.url?.() ?? '')?.vendor === this.expectedFrom;
+    } catch {
+      return false;
+    }
   }
 
   /** Whether the page is still waiting for an answer to something it asked, or is about to, after the driver acted. */
