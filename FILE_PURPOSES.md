@@ -246,6 +246,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-round-waits-for-the-answer-to-its-own-request.test.ts` | A solve loop does not start its next round while the page is still waiting for its server to answer what the last one did: the request log counts what the page's scripts asked after the answer began, and the outcome wait holds on it up to a ceiling. |
 | `js/src/the-last-round-is-read-before-giving-up.test.ts` | A widget that closed during the last solve loop was accepted: the loop looks once more after its last round, where every earlier round is read by the round after it. |
 | `js/src/a-missing-prompt-is-not-a-reason-to-wait.test.ts` | A readiness gate must not block on an element that is not there — a board with no `.prompt-text` paid the whole timeout, silently, per board. |
+| `js/src/an-mtcaptcha-pass-is-a-signal.test.ts` | An accepted MTCaptcha is read from the token field it fills on the host page. |
 | `js/src/geetest-accept-is-a-signal.test.ts` | GeeTest's accepted state is a banner inside the still-open panel, not a token and not an absence — reading it saves an inference per solve. |
 | `js/src/hosted-default.test.ts` | Against our own endpoint the client asks for the hosted-only model by its routing alias; against anyone else's it asks for the downloadable default. |
 | `js/src/no-progress.test.ts` | A solve that repeats itself stops instead of running the clock out. |
@@ -431,6 +432,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_capture_never_clips_the_page.py` | Every capture is one unclipped viewport screenshot cropped locally, at the page's device pixel ratio, scrolled into view once rather than per shot. |
 | `python/tests/test_a_checkbox_is_clicked_not_watched.py` | A checkbox is ticked from the DOM, or found on one capture by `find_checkbox` when the DOM cannot reach it — never polled, filmed or sent to the model. |
 | `python/tests/test_our_own_gesture_is_not_animation.py` | The pointer leaves the board before it is judged, and a board that changed only under our hover is a still board. |
+| `python/tests/test_an_mtcaptcha_pass_is_a_signal.py` | An accepted MTCaptcha is read from the token field it fills on the host page. |
 | `python/tests/test_geetest_accept_is_a_signal.py` | GeeTest's accept banner is a solve; its refuse banner, and its closed popup wrapper, are not. |
 | `python/tests/test_a_missing_prompt_is_not_a_reason_to_wait.py` | A readiness gate must not block on an element that is not there — a board with no `.prompt-text` paid the whole timeout, silently, per board. |
 | `python/tests/test_slide_tracker.py` | The slide tracker on drawn boards — a jigsaw on a track at three handle ratios, a disc turning in place, a piece the pointer carries, each with a moving handle and an animated badge — down to the mask, the sub-pixel position, the loop's convergence, HiDPI, and the cases it must refuse rather than guess. |
