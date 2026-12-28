@@ -156,6 +156,32 @@ class TestMouse:
         assert kinds.count("move") > 5
         assert human.at == (400.0, 300.0)
 
+    def test_a_browser_slower_than_the_path_does_not_slow_the_hand(self, monkeypatch):
+        clock = [1.0]
+        monkeypatch.setattr(humanize.time, "monotonic", lambda: clock[0])
+        monkeypatch.setattr(humanize, "_delay", lambda ms: clock.__setitem__(0, clock[0] + max(0.0, ms) / 1000.0))
+        seen = []
+
+        def slow_move(x, y):  # Camoucat takes 7 to 8 ms per move; the path has a point every 5 ms
+            clock[0] += 0.012
+            seen.append((x, y))
+
+        for seed in range(1, 21):
+            page = RecordingPage()
+            page.mouse.move = slow_move
+            planned = humanize.trajectory((100.0, 300.0), (400.0, 320.0), humanize.Motion(seed=seed))[1][-1]
+            human = MouseHumanizer(start=(100.0, 300.0), motion=humanize.Motion(seed=seed))
+            human._browser_draws_path = False
+            human._seed_cursor = lambda page: None
+            seen.clear()
+            started = clock[0]
+            human.move(page, (400.0, 320.0))
+            took = (clock[0] - started) * 1000.0
+            assert took <= planned * 1.1 + 24, (seed, planned, took)
+            assert seen[-1] == (400.0, 320.0)
+            for a, b in zip(seen, seen[1:]):
+                assert ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 <= humanize.MAX_EVENT_STEP_PX + 1e-9
+
     def test_it_still_hovers(self):
         assert MouseHumanizer().hovers is True
 

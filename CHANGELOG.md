@@ -5,6 +5,17 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An accepted MTCaptcha is seen as solved.** The code was typed and accepted,
+  but the field MTCaptcha fills on a pass was not read, so it was typed again
+  until the solve failed.
+- **The mouse keeps its own pace in a slow browser.** Every point of the path was
+  sent and waited for, so a browser that needs longer per move than the 5 ms
+  between points stretched the whole movement, by a third in Camoucat and by more
+  on a busy machine. The mouse now goes on to where it should be by then, still
+  without a jump.
+
 ## [5.4.1] - 2026-12-26
 
 ### Changed

@@ -142,8 +142,32 @@ test('a browser that draws its own path (camoufox humanize) gets one move per ge
 test('a slow round trip alone is not taken for a browser that draws its own path', async () => {
   const page = new SlowPage(120, 0);
   const human = new MouseHumanizer([10, 10]);
-  await human.move(page.asPage(), [30, 22]);
+  await human.move(page.asPage(), [130, 90]);
   assert.ok(page.kinds.length > 6, `${page.kinds.length} moves; a remote browser lost its trajectory`);
+  for (let i = 1; i < page.events.length; i++) {
+    const [, x, y] = page.events[i], [, px, py] = page.events[i - 1];
+    assert.ok(Math.hypot(x - px, y - py) <= MAX_EVENT_STEP_PX + 1e-9, 'a remote browser saw a jump');
+  }
+});
+
+test('a browser slower than the path does not slow the hand, and still sees no jump', async (t) => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', ((run: () => void, ms = 0) => { now += ms; queueMicrotask(run); return 0; }) as any);
+  const at: Array<[number, number]> = [];
+  // Camoucat takes 7 to 8 ms per move, and a screenshot in between more; the path has a point every 5 ms.
+  const page = { viewportSize: () => ({ width: 800, height: 600 }), mouse: { move: async (x: number, y: number) => { now += 12; at.push([x, y]); } } } as unknown as Page;
+  for (let seed = 1; seed <= 20; seed++) {
+    const planned = Math.max(...trajectory([100, 300], [400, 320], new Motion(null, seed))[1]);
+    const human = new MouseHumanizer([100, 300], new Motion(null, seed));
+    (human as any).browserDrawsPath = false;
+    at.length = 0;
+    const started = now;
+    await human.move(page, [400, 320]);
+    assert.ok(now - started <= planned * 1.1 + 24, `seed ${seed}: planned ${planned}ms, took ${now - started}ms`);
+    assert.deepEqual(at[at.length - 1], [400, 320]);
+    for (let i = 1; i < at.length; i++) assert.ok(Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) <= MAX_EVENT_STEP_PX + 1e-9);
+  }
 });
 
 test('the mouse mode still hovers', () => {

@@ -311,7 +311,8 @@
       ],
       "refresh": [
         ".mtcap-refresh"
-      ]
+      ],
+      "response": "[name=\"mtcaptcha-verifiedtoken\"]"
     },
     "botdetect": {
       "stills_only": true,

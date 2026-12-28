@@ -377,7 +377,13 @@ class MouseHumanizer(Humanizer):
 
     def _trace(self, page: Any, points: Sequence[Point], timings: Sequence[float]) -> None:
         start = time.monotonic() * 1000.0
-        for point, t in zip(points, timings):
+        for i, (point, t) in enumerate(zip(points, timings)):
+            # A browser slower than the path would stretch it: leave out a point when the next one is due by now
+            # and within one mouse step.
+            if i + 1 < len(points) and start + timings[i + 1] <= time.monotonic() * 1000.0:
+                nx, ny = points[i + 1]
+                if math.hypot(nx - self.at[0], ny - self.at[1]) <= MAX_EVENT_STEP_PX:
+                    continue
             x, y = self._clamp(page, point)
             try:
                 page.mouse.move(x, y)

@@ -367,6 +367,9 @@ export class MouseHumanizer extends BaseHumanizer {
     const [points, timings] = trajectory(this.at, to, this.motion, this.room);
     const startTime = Date.now();
     for (let i = 0; i < points.length; i++) {
+      // A browser slower than the path would stretch it: go on to the point due by now, within one mouse step.
+      while (i + 1 < points.length && startTime + timings[i + 1] <= Date.now()
+        && Math.hypot(points[i + 1][0] - this.at[0], points[i + 1][1] - this.at[1]) <= MAX_EVENT_STEP_PX) i++;
       const [cx, cy] = await this.clamp(page, points[i]);
       try {
         await page.mouse.move(cx, cy);
