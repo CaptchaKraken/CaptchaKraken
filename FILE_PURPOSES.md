@@ -504,6 +504,9 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_the_vendor_says_whether_its_board_moves.py` | hCaptcha's board file type and GeeTest's `captcha_type` decide whether a board is filmed; a type nobody measured keeps the burst, and a board dealt as a video skips its settle. |
 | `python/tests/test_a_still_vendor_is_asked_at_once.py` | A vendor marked `stills_only` is asked without the 4 s burst, DataDome's pass inside its frame is a solve, and a closed widget is not polled for its whole window. |
 | `python/tests/test_a_still_board_is_not_filmed.py` | A board is only recorded when it is actually moving; filming a still picture spent the budget for nothing. |
+| `js/src/a-blank-flash-is-not-a-screen.test.ts` | A cycling board that blanks for a frame is filmed until all its screens were shown. On a real clock. |
+| `python/tests/test_a_blank_flash_is_not_a_screen.py` | The same in Python, on a virtual clock. |
+| `python/tests/test_a_button_named_only_by_its_label_is_pressed.py` | The submit search takes a button whose only name is its `aria-label`, and only when that is the whole label. |
 | `python/tests/test_a_still_burst_stops_at_the_floor.py` | A burst of a board that is not cycling stops at its floor instead of running to the ceiling, and a stalled frame drops its slot rather than bunching. Exact counts, on a virtual clock. |
 | `python/tests/virtual_clock.py` | The clock the burst tests drive `page_solver` on: sleeping advances it and nothing else does, so a frame count is about the pacing code, not the runner. |
 | `python/tests/test_a_slow_model_does_not_extend_the_burst.py` | Filming while the model is asked is only free if the camera stops at the floor rather than waiting for the answer. |

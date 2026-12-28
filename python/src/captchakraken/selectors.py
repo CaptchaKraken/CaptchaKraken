@@ -226,12 +226,14 @@ DEFAULT_CONFIG: SelectorConfig = load_config()
 #: Every vendor's entry, in detection order, as the default config gives it.
 SELECTORS: Mapping[Vendor, VendorSelectors] = DEFAULT_CONFIG.vendors
 
-_LOWER = "translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+_LOWER = "translate({}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
 
 
 def submit_by_text(text: str) -> str:
-    """`.//` keeps the xpath relative so a host-page widget cannot reach the form's own submit."""
-    return f"xpath=.//button[contains({_LOWER}, '{text}')] | .//div[@role=\"button\" and contains({_LOWER}, '{text}')]"
+    """`.//` keeps the xpath relative so a host-page widget cannot reach the form's own submit. A button may carry its
+    name in `aria-label` alone (Prosopo's Next has no text); that has to be the whole label, not a word in it."""
+    named = f"contains({_LOWER.format('.')}, '{text}') or {_LOWER.format('@aria-label')}='{text}'"
+    return f'xpath=.//button[{named}] | .//div[@role="button" and ({named})]'
 
 
 class WidgetProbe(NamedTuple):

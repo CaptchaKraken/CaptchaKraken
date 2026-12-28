@@ -1753,6 +1753,13 @@ export class CaptchaKrakenSolver {
     return this.runCliTool(fallbackArgs);
   }
 
+  /** Whether the panel in this picture carries a puzzle. */
+  private async paintOf(image: string, floor: number | undefined = this.config.boardPaintFloor): Promise<PaintVerdict> {
+    const res = await this.runCvTool('board-painted', floor === undefined ? { image } : { image, floor },
+      floor === undefined ? ['board-painted', image] : ['board-painted', image, String(floor)]);
+    return res?.painted === true ? PaintVerdict.PAINTED : res?.painted === false ? PaintVerdict.BLANK : PaintVerdict.UNKNOWN;
+  }
+
   /** A still board is not a loaded board: hold until the panel's centre carries structure. Returns how long it waited. */
   private async waitForBoardPainted(el: ElementHandle, opts?: { pollMs?: number; timeoutMs?: number; floor?: number }): Promise<{ verdict: PaintVerdict; waitedMs: number }> {
     const pollMs = opts?.pollMs ?? this.config.boardPaintPollMs ?? 180;
@@ -1766,9 +1773,7 @@ export class CaptchaKrakenSolver {
       try {
         await this.shot(el, f);
         got = true;
-        const res = await this.runCvTool('board-painted', floor === undefined ? { image: f } : { image: f, floor },
-          floor === undefined ? ['board-painted', f] : ['board-painted', f, String(floor)]);
-        saw = res?.painted === true ? PaintVerdict.PAINTED : res?.painted === false ? PaintVerdict.BLANK : PaintVerdict.UNKNOWN;
+        saw = await this.paintOf(f, floor);
       } catch { /* a failed grab is a skipped poll, not a verdict */ }
       unlink(f);
       if (got && saw !== PaintVerdict.BLANK) break;
@@ -2141,6 +2146,12 @@ export class CaptchaKrakenSolver {
     const firstSeen = new Map<string, number>();
     let lastFrame: string | null = null;
     let cycleClosed = false;
+    // GeeTest's board blanks for a frame now and then. That is motion, but no screen: counted as one, "board, blank,
+    // board" closed a cycle and ended the film before the board had shown all it has.
+    const blanks = new Set<string>();
+    const looked = new Set<string>();
+    const shown: string[] = [];
+    let flashed = false;
     let stopped = false;
     let runToEnd = false;
     let paused = false;
@@ -2175,12 +2186,23 @@ export class CaptchaKrakenSolver {
             if (d !== lastDigest) {
               lastChangeMs = elapsed();
               const seen = firstSeen.get(d);
-              if (seen === undefined) { firstSeen.set(d, seq - 1); order.push(d); lastNewAt = Date.now(); lastNewMs = elapsed(); }
-              else {
-                if (order.length >= 2) cycleClosed = true;
-                if (seen >= cutAt) segCycled = true;
-                else if (seen >= filmStart) sawPreCut = true;
+              // Looked at only when a screen comes back, so a board that never repeats one never waits for it.
+              if (seen !== undefined) for (const x of order.filter((o) => !looked.has(o))) {
+                looked.add(x);
+                const shot = path.join(dir, `frame_${String(firstSeen.get(x)).padStart(4, '0')}.png`);
+                if ((await this.paintOf(shot)) === PaintVerdict.BLANK) { blanks.add(x); order.splice(order.indexOf(x), 1); }
               }
+              if (seen === undefined) { firstSeen.set(d, seq - 1); order.push(d); lastNewAt = Date.now(); lastNewMs = elapsed(); }
+              else if (blanks.has(d)) { lastNewAt = Date.now(); lastNewMs = elapsed(); }
+              else {
+                if (shown.filter((x) => !blanks.has(x)).pop() === d) flashed = true;
+                else {
+                  if (order.length >= 2) cycleClosed = true;
+                  if (seen >= cutAt) segCycled = true;
+                }
+                if (seen < cutAt && seen >= filmStart) sawPreCut = true;
+              }
+              shown.push(d);
               lastDigest = d;
             }
           } catch { /* no digest, no early stop */ }
@@ -2212,7 +2234,7 @@ export class CaptchaKrakenSolver {
     loop.then(() => { ended = true; endedAtMs = elapsed(); }, () => { ended = true; endedAtMs = elapsed(); });
 
     return {
-      moved: () => cycleClosed,
+      moved: () => cycleClosed || flashed,
       screensSeen: () => order.length,
       stableFrame: () => lastFrame,
 
@@ -2221,7 +2243,7 @@ export class CaptchaKrakenSolver {
         const settleWindowMs = Math.max(2 * intervalMs, (cfg.settleFrames ?? 2) * (cfg.settlePollMs ?? 220));
         const earlyScreens = Math.max(2, cfg.animatedMotionStreak ?? 5);
         for (;;) {
-          if (cycleClosed) { console.log('[animated] a screen came back — recording it'); return SettleVerdict.ANIMATED; }
+          if (cycleClosed || flashed) { console.log('[animated] a screen came back — recording it'); return SettleVerdict.ANIMATED; }
           if (order.length >= earlyScreens) {
             console.log(`[animated] ${order.length} screens in ${(elapsed() / 1000).toFixed(1)}s and still arriving — recording it`);
             return SettleVerdict.ANIMATED;
@@ -2236,7 +2258,7 @@ export class CaptchaKrakenSolver {
       verdict: async () => {
         let animating = false;
         let why = 'a screen came back';
-        while (!cycleClosed && !ended && !stopped) {
+        while (!cycleClosed && !flashed && !ended && !stopped) {
           const elapsedMs = elapsed();
           if (elapsedMs >= floorMs) {
             if (Date.now() - lastNewAt >= floorMs) { why = 'no new screen for a full floor window — it moved once and settled'; break; }
@@ -2253,7 +2275,7 @@ export class CaptchaKrakenSolver {
           animating = true;
           why = `${order.length} screens and still arriving when the recording ended`;
         }
-        const moved = cycleClosed || animating;
+        const moved = cycleClosed || flashed || animating;
         if (!moved && (ended || stopped)) why = ended ? 'the recording ended' : 'abandoned';
         console.log(`[animated] burst verdict after ${(elapsed() / 1000).toFixed(1)}s: ${moved ? 'ANIMATED' : 'still'} (${order.length} screens; ${why})`);
         return moved;
@@ -2390,7 +2412,7 @@ export class CaptchaKrakenSolver {
         this.lastBurstFps = captured / (burstMs / 1000);
         const animating = order.length > BURST_ANIMATED_SCREENS && Date.now() - lastNewAt < floorMs;
         console.log(`[animated] recorded ${captured} frames in ${(burstMs / 1000).toFixed(1)}s (${this.lastBurstFps.toFixed(1)}fps) -> ${dir}`);
-        return { dir, moved: cycleClosed || animating };
+        return { dir, moved: cycleClosed || flashed || animating };
       },
     };
   }

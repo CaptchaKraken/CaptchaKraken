@@ -7,6 +7,14 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ### Fixed
 
+- **A moving board that blanks for a moment is filmed to its last screen.**
+  GeeTest's board goes blank between screens now and then. The blank counted as
+  a screen of its own, so "board, blank, board" ended the film before the screen
+  with the answer had been shown.
+- **Prosopo and Yandex are read and sent again.** Prosopo renamed its page
+  elements and names its Next button by label only. Yandex's puzzle frame covers
+  the whole page, so the picture of it was mostly empty; the card inside it is
+  read now.
 - **An accepted MTCaptcha is seen as solved.** The code was typed and accepted,
   but the field MTCaptcha fills on a pass was not read, so it was typed again
   until the solve failed.

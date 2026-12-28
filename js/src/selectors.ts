@@ -262,10 +262,15 @@ export interface WidgetProbe {
   readonly selector: string;
 }
 
-const lower = "translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')";
-/** `.//` keeps the xpath relative so a host-page widget cannot reach the form's own submit. */
-export const submitByText = (text: string): string =>
-  `xpath=.//button[contains(${lower}, '${text}')] | .//div[@role="button" and contains(${lower}, '${text}')]`;
+const lower = (of: string): string => `translate(${of}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')`;
+/**
+ * `.//` keeps the xpath relative so a host-page widget cannot reach the form's own submit. A button may carry its name
+ * in `aria-label` alone (Prosopo's Next has no text); that has to be the whole label, not a word in it.
+ */
+export const submitByText = (text: string): string => {
+  const named = `contains(${lower('.')}, '${text}') or ${lower('@aria-label')}='${text}'`;
+  return `xpath=.//button[${named}] | .//div[@role="button" and (${named})]`;
+};
 
 /** Your own vendor entry: the built-in schema, with `hosts` optional. */
 export type CustomSelectors = Omit<VendorSelectors, 'hosts'> & { readonly hosts?: readonly string[] };

@@ -47,6 +47,7 @@ function cyclingSolver() {
   solver.classifyByRecording = async () => 'animated';
   solver.isCaptchaSolved = async () => false;
   solver.waitForBoardPainted = async () => ({ waitedMs: 0 });
+  solver.runCvTool = async () => ({ painted: true });
   solver.getVerifyButton = async () => null;
   solver.captchaFrameChangedSince = async () => false;
   solver.executeClick = async () => {};
@@ -196,6 +197,7 @@ function reshufflingSolver() {
   solver.classifyByRecording = async () => 'animated';
   solver.isCaptchaSolved = async () => false;
   solver.waitForBoardPainted = async () => ({ waitedMs: 0 });
+  solver.runCvTool = async () => ({ painted: true });
   solver.getVerifyButton = async () => null;
   solver.captchaFrameChangedSince = async () => false;
   solver.emitStep = async () => {};
@@ -265,6 +267,7 @@ test('a board that never repeats a screen is not mistaken for a new board', asyn
   solver.classifyByRecording = async () => 'animated';
   solver.isCaptchaSolved = async () => false;
   solver.waitForBoardPainted = async () => ({ waitedMs: 0 });
+  solver.runCvTool = async () => ({ painted: true });
   solver.getVerifyButton = async () => null;
   solver.captchaFrameChangedSince = async () => false;
   solver.executeClick = async () => {};
