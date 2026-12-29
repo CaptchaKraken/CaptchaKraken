@@ -78,6 +78,16 @@ const yidunCheck = (body: string): Verdict | null => {
   return result === true ? Verdict.ACCEPTED : result === false ? Verdict.REJECTED : null;
 };
 
+/**
+ * `{"success": true, "token": ...}` when taken. A refusal is `{"success": false, "msg": "二次验证"}`, a second puzzle:
+ * the card is gone for a moment before it comes, which read as a solve.
+ */
+const dingxiangCheck = (body: string): Verdict | null => {
+  const data = parse(body) as { success?: unknown; token?: unknown } | null;
+  if (data?.success === true && data.token) return Verdict.ACCEPTED;
+  return data?.success === false ? Verdict.REJECTED : null;
+};
+
 /** `solved: true` when taken; `solved: false` with `time_end` set when the session ended refused. */
 const arkoseAnswer = (body: string): Verdict | null => {
   const data = parse(body) as { solved?: unknown; time_end?: unknown } | null;
@@ -110,6 +120,7 @@ export const VERDICT_ENDPOINTS: Partial<Record<Vendor, readonly VerdictEndpoint[
   ],
   [Vendor.TENCENT]: [{ marker: '/cap_union_new_verify', read: tencentTicket }],
   [Vendor.YIDUN]: [{ marker: 'dun.163.com/api/v3/check', read: yidunCheck }],
+  [Vendor.DINGXIANG]: [{ marker: 'dingxiang-inc.com/api/v', read: dingxiangCheck }],
   // Sites serve this from their own hostnames, so the path is what identifies it.
   [Vendor.FUNCAPTCHA]: [{ marker: '/fc/ca/', read: arkoseAnswer }],
 };

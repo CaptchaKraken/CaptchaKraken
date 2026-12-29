@@ -184,6 +184,38 @@
    "body": "{\"response\": \"answered\", \"solved\": false, \"time_end\": null}",
    "vendor": "funcaptcha",
    "verdict": null
+  },
+  {
+   "name": "DingXiang takes the answer",
+   "url": "https://cap.dingxiang-inc.com/api/v1",
+   "status": 200,
+   "body": "{\"success\": true, \"token\": \"SYNTHETIC-TOKEN\"}",
+   "vendor": "dingxiang",
+   "verdict": "accepted"
+  },
+  {
+   "name": "DingXiang takes a click answer",
+   "url": "https://cap.dingxiang-inc.com/api/v2",
+   "status": 200,
+   "body": "{\"success\": true, \"token\": \"SYNTHETIC-TOKEN\"}",
+   "vendor": "dingxiang",
+   "verdict": "accepted"
+  },
+  {
+   "name": "DingXiang refuses the answer and asks a second puzzle",
+   "url": "https://cap.dingxiang-inc.com/api/v1",
+   "status": 200,
+   "body": "{\"success\": false, \"token\": null, \"msg\": \"\u4e8c\u6b21\u9a8c\u8bc1\", \"tp\": 100, \"sv\": {\"sid\": \"SYNTHETIC\", \"type\": 1}}",
+   "vendor": "dingxiang",
+   "verdict": "rejected"
+  },
+  {
+   "name": "DingXiang deals a board",
+   "url": "https://cap.dingxiang-inc.com/api/a?w=380&h=165",
+   "status": 200,
+   "body": "{\"sid\": \"SYNTHETIC\", \"cid\": \"1\", \"type\": 1}",
+   "vendor": null,
+   "verdict": null
   }
  ]
 }

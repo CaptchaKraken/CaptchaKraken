@@ -88,6 +88,17 @@ def _yidun_check(body: str) -> Optional[Verdict]:
     return {True: Verdict.ACCEPTED, False: Verdict.REJECTED}.get(result) if isinstance(result, bool) else None
 
 
+def _dingxiang_check(body: str) -> Optional[Verdict]:
+    """`{"success": true, "token": ...}` when taken. A refusal is `{"success": false, "msg": "二次验证"}`, a second puzzle:
+    the card is gone for a moment before it comes, which read as a solve."""
+    data = _json(body)
+    if not isinstance(data, dict):
+        return None
+    if data.get("success") is True and data.get("token"):
+        return Verdict.ACCEPTED
+    return Verdict.REJECTED if data.get("success") is False else None
+
+
 def _arkose_answer(body: str) -> Optional[Verdict]:
     """`solved: true` when taken; `solved: false` with `time_end` set when the session ended refused."""
     data = _json(body)
@@ -120,6 +131,7 @@ VERDICT_ENDPOINTS: Mapping[Vendor, Sequence[VerdictEndpoint]] = {
                      VerdictEndpoint("geetest.com/load", _url_only)),
     Vendor.TENCENT: (VerdictEndpoint("/cap_union_new_verify", _tencent_ticket),),
     Vendor.YIDUN: (VerdictEndpoint("dun.163.com/api/v3/check", _yidun_check),),
+    Vendor.DINGXIANG: (VerdictEndpoint("dingxiang-inc.com/api/v", _dingxiang_check),),
     # Sites serve this from their own hostnames, so the path is what identifies it.
     Vendor.FUNCAPTCHA: (VerdictEndpoint("/fc/ca/", _arkose_answer),),
 }
