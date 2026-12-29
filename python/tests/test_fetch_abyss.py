@@ -81,14 +81,14 @@ def test_v3_is_kept_off_amd_until_it_passes_there_and_other_models_are_not(monke
             assert selfhost._from_flags([amd], {}, model.repo, None, None).runs_on == selfhost.LLAMACPP
 
 
-def test_the_list_says_v3_needs_a_licence_and_not_how_big_it_is(monkeypatch, capsys):
+def test_the_list_says_v3_is_hosted_and_needs_a_licence_here(monkeypatch, capsys):
     monkeypatch.setattr(selfhost, "_ram_gb", lambda: 62.0)
     found = selfhost.choices([GPU], {})
     v3 = next(m for m in found["models"] if m["model"] == "Abyss-V3")
     assert v3["needs_licence"] and v3["download_gb"] is None
     selfhost._print_choices(found)
     line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Abyss-V3"))
-    assert line == "Abyss-V3: our most accurate model, needs an Abyss Licence"
+    assert line == "Abyss-V3: our most accurate model, " + selfhost.LICENSED_TERMS
 
 
 def test_a_hub_that_does_not_answer_is_said_plainly(tmp_path, monkeypatch):

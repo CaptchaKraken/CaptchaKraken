@@ -363,8 +363,11 @@ def choose(title: str, options: Sequence[Option], default: int = 0) -> int:
         sys.stdout.flush()
 
 
+LICENSED_TERMS = "on the hosted API for every account; running it here needs an Abyss Licence"
+
+
 def _terms(model: Model) -> str:
-    return ("needs an Abyss Licence" if model.licensed
+    return (LICENSED_TERMS if model.licensed
             else f"{model.download_gb:.1f} GB download, needs {model.min_vram_gb} GB of VRAM")
 
 
@@ -830,7 +833,7 @@ def _print_choices(found: dict) -> None:
         print(f"GPU {g['gpu']}: {g['name']} ({g['total_gb']} GB, {g['free_gb']} GB free)")
     for m in found["models"]:
         print(f"\n{m['model']}: {m['about']}, "
-              + ("needs an Abyss Licence" if m["needs_licence"] else f"{m['download_gb']} GB download"))
+              + (LICENSED_TERMS if m["needs_licence"] else f"{m['download_gb']} GB download"))
         for o in m["options"]:
             print(f"  --gpu {o['gpu']} --engine {o['engine']}" + ("" if o["runs"] else f"   no: {o['why_not']}"))
     print("\nRecommended:\n  " + (found["recommended"].get("command") or found["recommended"]["none"]))
