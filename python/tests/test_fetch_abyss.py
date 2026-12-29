@@ -1,4 +1,4 @@
-"""`captchakraken fetch abyss`: a licence holder sets up Abyss in one command, and anyone the Hub will refuse learns why before torch and vLLM download."""
+"""`captchakraken fetch abyss` says how to install Abyss V3, which ships as its own package; and anyone the Hub will refuse a licensed model learns why before torch and vLLM download."""
 
 import os
 import stat
@@ -41,19 +41,24 @@ def _hub(user="licensee", readable=True, status=None):
     return request
 
 
-def test_abyss_is_offered_and_licensed():
-    offered = {m.repo: m for m in selfhost.MODELS}
+def test_abyss_v2_still_installs_by_name_and_is_not_offered():
+    known = {m.repo: m for m in selfhost.MODELS}
     for repo in (ABYSS_Q4, ABYSS):
-        assert repo in offered
-        assert offered[repo].licensed
+        assert known[repo].licensed and not known[repo].listed
+        assert selfhost._from_flags([GPU], {}, repo.split("/")[-1], None, None).model.repo == repo
+        assert selfhost._from_flags([GPU], {"model": repo}, None, None, None).model.repo == repo
         assert prompts.resolve(repo).pointer
     assert not [m for m in selfhost.MODELS if m.licensed and m.repo == prompts.latest_model()]
 
 
-def test_abyss_by_its_short_name_is_the_q4():
-    choice = selfhost._from_flags([GPU], {}, "abyss", None, None)
-    assert choice.model.repo == ABYSS_Q4
-    assert selfhost._from_flags([GPU], {}, "AbyssV2", None, None).model.repo == ABYSS
+@pytest.mark.parametrize("name", ["abyss", "Abyss-V3", "CaptchaKraken/Abyss-V3"])
+def test_abyss_by_name_says_how_to_install_v3_and_installs_nothing(name, monkeypatch, capsys):
+    monkeypatch.setattr(selfhost, "detect_gpus", lambda: pytest.fail("looked for a GPU"))
+    monkeypatch.setattr(selfhost, "install", lambda *a: pytest.fail("installed something"))
+    assert selfhost.fetch(yes=True, model=name) == 1
+    said = capsys.readouterr().err
+    assert "hf download CaptchaKraken/Abyss-V3" in said and "./start.sh" in said
+    assert updater.PLANS_URL in said
 
 
 def test_the_cli_takes_the_model_as_a_word(monkeypatch):
@@ -137,7 +142,7 @@ def test_a_refused_licence_installs_nothing(hub_home, monkeypatch):
     monkeypatch.setattr(selfhost, "_HUB_REQUEST", _hub(readable=False))
     monkeypatch.setenv("HF_TOKEN", "hf_good")
     monkeypatch.setattr(selfhost, "install", lambda *a: pytest.fail("installed without access"))
-    assert selfhost.fetch(yes=True, model="abyss") == 1
+    assert selfhost.fetch(yes=True, model="AbyssV2-q4") == 1
 
 
 def test_a_free_model_never_asks_the_hub(hub_home, monkeypatch):

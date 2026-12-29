@@ -53,7 +53,7 @@ and an NVIDIA GPU; on anything else use the [hosted API](./hosted-api.md).
 | GPUs | NVIDIA, compute capability 7.5 and up | Any GPU with a Vulkan driver, GTX 10 series included |
 | Serving stack | about 8 GB | about 1 GB, plus the Vulkan loader |
 | Solves | several at once | one at a time |
-| Models | all, Abyss included | the ones with a GGUF build: Midnight V2 and Twilight V2 |
+| Models | every model `fetch` offers | the ones with a GGUF build: Midnight V2 and Twilight V2 |
 
 llama.cpp's Q4 builds scored the same as the full-precision models on our
 test boards (Midnight V2 0.680 against 0.683, Twilight V2 0.668 against
@@ -87,8 +87,7 @@ sudo apt install libvulkan1
 ```
 
 Midnight V2 4B Q4 and Twilight V2 2B run on an 8 GB card, Midnight V2 4B at
-full precision on 16 GB. Abyss has no GGUF build yet, so `fetch` does not offer
-it on such a card.
+full precision on 16 GB.
 
 ### Starting and stopping
 
@@ -115,7 +114,7 @@ captchakraken fetch --yes                     # previous answers, then the defau
 captchakraken fetch --model MidnightV2-4B-q4 --gpu 0 --startup always
 captchakraken fetch --model TwilightV2-2B --startup first-solve
 captchakraken fetch --model TwilightV2-2B --engine llamacpp
-captchakraken fetch abyss                     # Abyss V2 Q4, with an Abyss Licence
+captchakraken fetch abyss                     # how to install Abyss V3, with an Abyss Licence
 ```
 
 ### What it leaves on your machine
@@ -184,7 +183,7 @@ offered until they are republished.
 
 `captchakraken fetch` downloads only the model; the client runs no detector
 model of its own.
-The client and all CaptchaKraken models are LGPL-3.0-only.
+The client and the public CaptchaKraken models are LGPL-3.0-only.
 
 ## Updating parts separately
 
@@ -215,28 +214,23 @@ the server afterward to load them.
 
 ## Abyss (licensed)
 
-Abyss is served through the hosted API to every account. With an Abyss Licence
-you can also run it yourself:
+Abyss V3 is served through the hosted API to every account. With an Abyss
+Licence you can also run it yourself. It comes as its own package, and needs
+Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory
+free.
 
-1. Buy the licence at <https://captchakraken.com/plans> and add your Hugging
-   Face username on that page. Access to the gated `CaptchaKraken/AbyssV2`
-   repos follows within a couple of minutes.
-2. Run:
+1. Buy the licence at <https://captchakraken.com/plans> and connect your Hugging
+   Face account on that page.
+2. Signed in as that account (`hf auth login`), download it and start it:
 
 ```bash
-npx captchakraken fetch abyss      # or: pipx run captchakraken fetch abyss
+hf download CaptchaKraken/Abyss-V3 --local-dir .
+tar -xf abyss-v3.tar && cd abyss-v3
+./start.sh
+export VLLM_BASE_URL=http://127.0.0.1:8000/v1
 ```
 
-It asks for a Hugging Face token (read access is enough) unless you are
-already signed in with `hf auth login` or `HF_TOKEN`, checks that the account
-can download Abyss, and only then installs the serving stack, downloads
-Abyss V2 Q4, and starts the server on your roomiest GPU. A typed token is saved
-where `hf auth login` keeps it, so later updates use it too. For the
-full-precision checkpoint (16 GB of VRAM), use `--model AbyssV2`. Both are also
-in the `captchakraken fetch` menu.
-
-If the account cannot download it, `fetch` names the account and points at the
-plans page before anything installs.
+`captchakraken fetch abyss` prints the same steps.
 
 ## Legacy generation-3 chat servers
 

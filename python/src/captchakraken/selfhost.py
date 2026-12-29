@@ -97,14 +97,29 @@ MODELS = (
           gguf="CaptchaKraken/TwilightV2-2B-GGUF"),
     Model("CaptchaKraken/MidnightV2-4B", "Midnight V2 4B", "the same model at full precision", 9.1, 16,
           gguf="CaptchaKraken/MidnightV2-4B-GGUF", gguf_quant="BF16"),
-    Model("CaptchaKraken/AbyssV2-q4", "Abyss V2 Q4", "our most accurate model, needs an Abyss Licence",
-          3.8, 8, aliases=("abyss",)),
-    Model("CaptchaKraken/AbyssV2", "Abyss V2", "Abyss at full precision, needs an Abyss Licence", 9.1, 16),
+    # Unlisted: the Abyss Licence covers V3 now, so only accounts that already have access to V2 can fetch it.
+    Model("CaptchaKraken/AbyssV2-q4", "Abyss V2 Q4", "the previous Abyss", 3.8, 8, listed=False),
+    Model("CaptchaKraken/AbyssV2", "Abyss V2", "the previous Abyss at full precision", 9.1, 16, listed=False),
     Model("CaptchaKraken/CaptchaKraken-Custom-Yidun-Commision", "CaptchaKraken Custom Yidun", "Abyss tuned for Yidun icon click-in-order boards",
           3.8, 8, aliases=("custom-yidun",), listed=False, subfolder="q4",
           access="  Use the access token the CaptchaKraken team sent you once your purchase was confirmed:\n"
                  "  HF_TOKEN=hf_... captchakraken fetch custom-yidun"),
 )
+
+
+HOSTED_API = "https://api.captchakraken.com"
+# Abyss V3 is a Docker package with its own start script, not a checkpoint this module can serve.
+ABYSS_V3 = "CaptchaKraken/Abyss-V3"
+ABYSS_V3_NAMES = {"abyss", "abyss-v3", ABYSS_V3.lower()}
+ABYSS_V3_STEPS = f"""Abyss V3 comes as its own package, for Abyss Licence holders.
+  1. Buy the licence at {PLANS_URL} and connect your Hugging Face account there.
+  2. Signed in as that account (`hf auth login`), download it and start it:
+       hf download {ABYSS_V3} --local-dir .
+       tar -xf abyss-v3.tar && cd abyss-v3
+       ./start.sh
+       export VLLM_BASE_URL=http://127.0.0.1:8000/v1
+It needs Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory free.
+The hosted API ({HOSTED_API}) serves Abyss V3 to every account and needs none of this."""
 
 
 def listed_models() -> Tuple[Model, ...]:
@@ -323,7 +338,6 @@ def ask(gpus: Sequence[Gpu], saved: dict) -> Choice:
 # ── a licensed model's Hugging Face access ───────────────────────────────────
 
 HUB = "https://huggingface.co"
-HOSTED_API = "https://api.captchakraken.com"
 # Replaced in tests; the signature is requests.request's.
 _HUB_REQUEST: Callable = requests.request
 
@@ -366,8 +380,8 @@ def _hub(http: Callable, method: str, url: str, token: str):
 
 
 def _licence_steps() -> str:
-    return (f"  An Abyss Licence comes with access: buy one at {PLANS_URL} and add your Hugging Face username there.\n"
-            f"  Or use the hosted API ({HOSTED_API}), which serves Abyss to every account and needs no weights.")
+    return (f"  The Abyss Licence ({PLANS_URL}) covers Abyss V3: `captchakraken fetch abyss` says how to install it.\n"
+            f"  Or use the hosted API ({HOSTED_API}), which serves Abyss V3 to every account and needs no weights.")
 
 
 def ensure_access(repo: str, *, interactive: bool, http: Optional[Callable] = None,
@@ -397,9 +411,7 @@ def ensure_access(repo: str, *, interactive: bool, http: Optional[Callable] = No
     if probe.status_code in (401, 403, 404):
         if access:
             raise RuntimeError(f"Hugging Face account {user} cannot download {repo} yet.\n" + access)
-        raise RuntimeError(f"Hugging Face account {user} cannot download {repo} yet.\n"
-                           f"  If you have an Abyss Licence, set your Hugging Face username to {user} at {PLANS_URL};\n"
-                           "  access follows within a couple of minutes. Then run this again.\n" + _licence_steps())
+        raise RuntimeError(f"Hugging Face account {user} cannot download {repo}.\n" + _licence_steps())
     if not 200 <= probe.status_code < 400:
         raise RuntimeError(f"Hugging Face answered {probe.status_code} for {repo}. Try again shortly.")
 
@@ -669,7 +681,7 @@ def _from_flags(gpus: Sequence[Gpu], saved: dict, model: Optional[str], gpu: Opt
                                                  MODELS[0].repo)
     found = next((m for m in MODELS if m.named(wanted)), None)
     if found is None:
-        raise RuntimeError(f"Unknown model {wanted!r}. Choose from: abyss, "
+        raise RuntimeError(f"Unknown model {wanted!r}. Choose from: "
                            + ", ".join(m.repo.split("/")[-1] for m in listed_models()))
     if engine and engine not in ENGINES:
         raise RuntimeError(f"Unknown engine {engine!r}. Choose from: {', '.join(ENGINES)}")
@@ -707,6 +719,9 @@ NO_GPU = ("No NVIDIA GPU was found, and self-hosting needs one on Linux.\n"
 
 def fetch(*, yes: bool = False, model: Optional[str] = None, gpu: Optional[int] = None,
           startup: Optional[str] = None, engine: Optional[str] = None) -> int:
+    if model and model.lower() in ABYSS_V3_NAMES:
+        print(ABYSS_V3_STEPS, file=sys.stderr)
+        return 1
     if sys.platform != "linux":
         print(NO_GPU, file=sys.stderr)
         return 1

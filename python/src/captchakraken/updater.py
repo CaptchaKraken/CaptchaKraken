@@ -44,10 +44,9 @@ class LicensedModelError(RuntimeError):
 
 def _licence_message(repo_id: str) -> str:
     return (
-        f"{repo_id} needs an Abyss Licence: its weights are in a gated Hugging Face repo, "
-        "and the Hub refused this download.\n"
-        f"  Buy a licence at {PLANS_URL}, add your Hugging Face username on that page,\n"
-        "  then sign in as that account (`hf auth login`, or HF_TOKEN) and run fetch again.\n"
+        f"{repo_id} is in a gated Hugging Face repo, and the Hub refused this download.\n"
+        "  If your account has access, sign in as it (`hf auth login`, or HF_TOKEN) and run fetch again.\n"
+        f"  The Abyss Licence ({PLANS_URL}) covers Abyss V3: `captchakraken fetch abyss` says how to install it.\n"
         "  Or use the hosted API (https://api.captchakraken.com), which needs no weights at all."
     )
 
