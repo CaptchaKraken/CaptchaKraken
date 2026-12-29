@@ -13,6 +13,11 @@
 </p>
 
 <p align="center">
+  <a href="https://wandersim.lol"><img src="./docs/assets/sponsors/wandersim.png" alt="WanderSim: switch AI providers, keep your balance" width="600"></a><br>
+  <sub>Sponsored by <a href="https://wandersim.lol"><b>WanderSim</b></a>: frontier and abliterated AI models on one OpenAI-compatible API key and one prepaid balance.<br>We only take sponsors whose products we use and trust ourselves.</sub>
+</p>
+
+<p align="center">
   <a href="https://huggingface.co/collections/CaptchaKraken/captchakraken-v2"><img src="https://img.shields.io/badge/%F0%9F%A4%97-models-yellow" alt="Hugging Face"></a>
   <a href="https://www.npmjs.com/package/captchakraken"><img src="https://img.shields.io/npm/v/captchakraken?logo=npm&label=npm" alt="npm"></a>
   <a href="https://pypi.org/project/captchakraken/"><img src="https://img.shields.io/pypi/v/captchakraken?logo=pypi&logoColor=white&label=PyPI" alt="PyPI"></a>
