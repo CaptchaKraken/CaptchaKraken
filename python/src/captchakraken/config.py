@@ -254,7 +254,7 @@ def llamacpp_args() -> List[str]:
             "--quant", str(active.get("quant") or "Q4_K_M"),
             *(["--device", str(active["gpu_pci"])] if active.get("gpu_pci") else []),
             *(["--base", str(active["base_path"])] if active.get("base_path") else []),
-            *(["--experts-in-ram"] if active.get("experts_in_ram") else [])]
+            *(["--part-in-ram"] if active.get("part_in_ram") else [])]
 
 
 def serve_model() -> str:

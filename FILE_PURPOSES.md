@@ -528,7 +528,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_frame_keeps_its_colours_and_its_pixels.py` | Frames stay BGR from disk to model, grey and movement use OpenCV's weights and threshold, and resizes reproduce OpenCV's pixels. |
 | `python/tests/test_a_reask_is_a_different_sample.py` | Re-asking a refused board must actually produce a different sample, not the same answer again. |
 | `python/tests/test_a_repeat_on_a_silent_board.py` | A repeated answer counts as a refusal only if the widget contacted its server, and one board reads as one board however its picture was captured. |
-| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` installs Abyss V3 from its gated package on every GPU, or says what the machine lacks; for a licensed model, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
+| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` installs Abyss V3 from its gated package on NVIDIA cards and Macs, or says what the machine lacks; for a licensed model, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
 | `python/tests/test_fetch_finds_every_gpu.py` | `fetch` lists NVIDIA, AMD and Apple GPUs, leaves out integrated graphics beside a real card, and prints its choices as text or JSON. |
 | `python/tests/test_a_mac_keeps_the_server_on.py` | **Always on** on a Mac: the launch agent that starts the server, brings it back, and stays off after `stop`. |
 | `python/tests/test_fetch_command.py` | The `fetch` command's plan: what it would pull, upgrade and restart, without doing any of it. |
