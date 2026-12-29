@@ -77,3 +77,14 @@ def test_stop_waits_until_launchd_has_let_go(mac, monkeypatch, looks, stops):
     else:
         with pytest.raises(RuntimeError, match="did not stop"):
             server_manager.stop()
+
+
+def test_a_stop_after_one_that_timed_out_still_stops_it(mac, monkeypatch):
+    healthy = iter([False, True])
+    monkeypatch.setattr(server_manager, "is_healthy", lambda *a, **k: next(healthy))
+    server_manager.start()
+    mac.looks_until_gone = 10_000
+    with pytest.raises(RuntimeError, match="did not stop"):
+        server_manager.stop()
+    mac.looks_until_gone = 0
+    assert server_manager.stop()["status"] == "stopped" and mac.runs == 0

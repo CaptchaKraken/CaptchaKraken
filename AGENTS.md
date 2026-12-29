@@ -22,7 +22,7 @@ The model runs in one of two places. **Pick one before you install anything.**
 | Your machine | Use | Setup time |
 |---|---|---|
 | No suitable GPU | **Hosted API** | ~1 min |
-| 8 GB+ free CUDA VRAM | **Self-host: Midnight V2 4B Q4** | One command plus download |
+| A GPU with 8 GB+ free (NVIDIA, AMD or Intel on Linux), or a Mac with Apple silicon | **Self-host: Midnight V2 4B Q4** | One command plus download |
 | You already run a v2 pointer server | **Point at it** | ~1 min |
 
 Both options run the **same client code**. Only the endpoint changes. You can

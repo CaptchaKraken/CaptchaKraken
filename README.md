@@ -29,7 +29,7 @@
 
 | Model | Size | Runs on | Live solves | Stills solved | Get it |
 |---|---|---|---:|---:|---|
-| **Abyss V3** | – | hosted | **87%** | **92%** | [Hosted API](./docs/hosted-api.md) |
+| **Abyss V3** (our best) | – | hosted API, every account | **87%** | **92%** | [Hosted API](./docs/hosted-api.md) |
 | **Midnight V2** (self-hosted default) | 4B | 8 GB GPU | 74% | 78% | [4-bit](https://huggingface.co/CaptchaKraken/MidnightV2-4B-q4) · [full, 16 GB GPU](https://huggingface.co/CaptchaKraken/MidnightV2-4B) · [GGUF](https://huggingface.co/CaptchaKraken/MidnightV2-4B-GGUF) · [LoRA](https://huggingface.co/CaptchaKraken/MidnightV2-4B-LoRA) |
 | **Twilight V2** | 2B | 8 GB GPU | 75% | 76% | [full](https://huggingface.co/CaptchaKraken/TwilightV2-2B) · [GGUF](https://huggingface.co/CaptchaKraken/TwilightV2-2B-GGUF) · [LoRA](https://huggingface.co/CaptchaKraken/TwilightV2-2B-LoRA) |
 | **Sunlight V2** (`fetch` skips it for now, [why](./docs/self-hosting.md#models-and-runtimes)) | 0.8B | 8 GB GPU | 68% | 58% | [full](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B) · [4-bit](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B-q4) · [GGUF](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B-GGUF) · [LoRA](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B-LoRA) |
@@ -110,7 +110,7 @@ npm install captchakraken      # TypeScript
 pip install captchakraken      # Python 3.11+
 ```
 
-Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself on an 8 GB NVIDIA GPU with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
+Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself, on Linux with an 8 GB GPU (NVIDIA, AMD or Intel) or on a Mac with Apple silicon, with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
 
 ```typescript
 import { chromium } from 'playwright';

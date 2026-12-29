@@ -44,7 +44,7 @@ finds the server through `~/.captchakraken/selfhost.json`.
 | Midnight V2 4B Q4 (default) | 3.8 GB | 8 GB card (measured on an RTX 5060: 5.3 GB in use) |
 | Twilight V2 2B | 4.5 GB | 8 GB card (measured on an RTX 5060: 6.0 GB in use) |
 | Midnight V2 4B (full precision) | 9.1 GB | 16 GB card (estimated from its size, not measured on a 16 GB card) |
-| Abyss V3 | [Abyss Licence](#abyss-licensed) holders only | NVIDIA cards and Macs; `captchakraken fetch --list` says whether yours can run it |
+| Abyss V3, also on the [hosted API](./hosted-api.md) | with an [Abyss Licence](#abyss-licensed) | 8 GB NVIDIA card and 32 GB of RAM, or a Mac with 40 GB of memory for the GPU |
 
 Allow about 8 GB of disk for the vLLM serving stack as well, or 1 GB for
 llama.cpp. On Windows, use the [hosted API](./hosted-api.md).
@@ -129,7 +129,8 @@ captchakraken fetch --list --json
 
 That installs no model and starts nothing. It prints the GPUs, the engines, the startup modes, and
 for every model which GPU and engine it runs on, or `why_not`. `recommended.command`
-is the command `fetch` would pick itself. `--list` alone prints the same for a person.
+is the command `fetch` would pick itself. `--list` alone prints
+the models, the engines and that command for a person.
 
 ### What it leaves on your machine
 
@@ -239,14 +240,16 @@ Licence you can also run it yourself:
 2. Run `captchakraken fetch abyss`. It asks for a Hugging Face token of that
    account once, or uses `HF_TOKEN` or the login `hf auth login` saved.
 
-It runs on llama.cpp, on NVIDIA cards and on Macs with Apple silicon. AMD and
+It runs on llama.cpp, on an NVIDIA card with 8 GB and 32 GB of RAM, or on a Mac
+with Apple silicon and 40 GB of memory for the GPU. AMD and
 Intel cards are not cleared for it yet. Before you buy, `captchakraken fetch --list`
 says whether your machine can run it.
 
 ### On vLLM, with Docker
 
 For several solves at once there is a vLLM build, as a Docker package. It needs
-Linux, Docker and an NVIDIA RTX 50 series card. Sign in with `hf auth login` (`pipx install huggingface_hub`), then:
+Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory
+free. Sign in with `hf auth login` (`pipx install huggingface_hub==1.30.0`), then:
 
 ```bash
 hf download CaptchaKraken/Abyss-V3 abyss-v3.tar --local-dir .

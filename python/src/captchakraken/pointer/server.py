@@ -146,6 +146,8 @@ def main():
     a = ap.parse_args()
     if a.base and a.engine != "llamacpp":
         ap.error("--base needs --engine llamacpp")
+    if a.part_in_ram and not a.base:
+        ap.error("--part-in-ram needs --base")
     if a.base:
         # A package brings the code that reads its own answers.
         sys.path.insert(0, a.model)
