@@ -110,7 +110,7 @@ npm install captchakraken      # TypeScript
 pip install captchakraken      # Python 3.11+
 ```
 
-Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself on an 8 GB NVIDIA GPU with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
+Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself on an 8 GB NVIDIA GPU with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
 
 ```typescript
 import { chromium } from 'playwright';
@@ -143,7 +143,7 @@ async with async_playwright() as p:
 OpenClaw, Hermes, Claude Code or any agent that drives a Chromium can hand CaptchaKraken that browser: it attaches over CDP, solves the captcha in the tab, and detaches, leaving the agent on the solved page. Add the MCP server and the agent gets a `solve_captcha` tool:
 
 ```bash
-openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0
+openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.1
 ```
 
 Add `--no-probe` if an OpenClaw gateway is already running. Or run the same solve from a shell, where `--url-contains` picks the tab when several are open:

@@ -40,7 +40,7 @@ download, no server.
 Add the MCP server, then call two tools:
 
 ```bash
-claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0
+claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1
 ```
 
 1. Call `sign_in`. It prints a link and a code. A human opens the link and
