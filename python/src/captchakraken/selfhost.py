@@ -70,6 +70,7 @@ class Model:
     repo: str
     title: str
     blurb: str
+    # 0 for a package: its size is not published, and the Hub gives it at install time.
     download_gb: float
     # The smallest card it was seen to load on, as a card's advertised size.
     min_vram_gb: int
@@ -88,9 +89,8 @@ class Model:
     gguf: str = ""
     gguf_quant: str = "Q4_K_M"
     processor_repo: str = ""
-    # The archive in a gated repo that holds a package: a training on top of public weights, with the code that
-    # reads its answers. Its package.json names those weights, so nothing here has to. One archive, because the
-    # Hub shows a gated repo's file names to everyone.
+    # The archive in a gated repo that holds a licensed model. Its package.json says what else it downloads. One
+    # archive, because the Hub shows a gated repo's file names to everyone.
     package: str = ""
     min_ram_gb: int = 0
 
@@ -104,7 +104,7 @@ class Model:
 
 
 ABYSS_V3 = "CaptchaKraken/Abyss-V3"
-# A package's experts fit beside the rest on a card this big; on a smaller one they stay in RAM.
+# A package goes onto a card this big whole; on a smaller one a part of it stays in RAM.
 WHOLE_PACKAGE_MIB = 40_000
 
 # Sunlight is absent on purpose: its published heads predate this client's layout and refuse to load.
@@ -115,7 +115,7 @@ MODELS = (
           gguf="CaptchaKraken/TwilightV2-2B-GGUF"),
     Model("CaptchaKraken/MidnightV2-4B", "Midnight V2 4B", "the same model at full precision", 9.1, 16,
           gguf="CaptchaKraken/MidnightV2-4B-GGUF", gguf_quant="BF16"),
-    Model(ABYSS_V3, "Abyss V3", "our most accurate model", 37.7, 8, aliases=("abyss",), package="abyss-v3-llamacpp.tar",
+    Model(ABYSS_V3, "Abyss V3", "our most accurate model", 0, 8, aliases=("abyss",), package="abyss-v3-llamacpp.tar",
           min_ram_gb=32),
     # Unlisted: the Abyss Licence covers V3 now, so only accounts that already have access to V2 can fetch it.
     Model("CaptchaKraken/AbyssV2-q4", "Abyss V2 Q4", "the previous Abyss", 3.8, 8, listed=False),
@@ -195,6 +195,8 @@ def _unfit(model: Model, gpu: Gpu, engine: str = "") -> str:
         return "it has no llama.cpp build yet" + (
             f", which the {gpu.name} needs: vLLM runs on compute capability {VLLM_MIN_COMPUTE}+ and it has "
             f"{gpu.compute}" if gpu.nvidia and gpu.engine == LLAMACPP else "")
+    if model.package and sys.platform != "darwin" and not gpu.nvidia:
+        return "it is not cleared for AMD and Intel cards yet; it runs on NVIDIA cards and on Macs"
     if model.min_ram_gb and _ram_gb() < model.min_ram_gb * 0.95:
         return f"needs {model.min_ram_gb} GB of RAM, this machine has {_ram_gb():.0f} GB"
     if model.package and sys.platform == "darwin" and gpu.total_mib < WHOLE_PACKAGE_MIB:
@@ -361,6 +363,11 @@ def choose(title: str, options: Sequence[Option], default: int = 0) -> int:
         sys.stdout.flush()
 
 
+def _terms(model: Model) -> str:
+    return ("needs an Abyss Licence" if model.licensed
+            else f"{model.download_gb:.1f} GB download, needs {model.min_vram_gb} GB of VRAM")
+
+
 def ask(gpus: Sequence[Gpu], saved: dict) -> Choice:
     """Model, then GPU, then startup. A previous choice is where the cursor starts."""
     menu = listed_models()
@@ -370,7 +377,7 @@ def ask(gpus: Sequence[Gpu], saved: dict) -> Choice:
     default_model = next((i for i, m in enumerate(menu) if m.repo == saved.get("model") and runnable[i]),
                          runnable.index(True))
     picked = menu[choose("Which model do you want to run?", [
-        Option(m.title, f"{m.blurb}, {m.download_gb:.1f} GB download, needs {m.min_vram_gb} GB of VRAM",
+        Option(m.title, f"{m.blurb}, {_terms(m)}",
                "" if ok else _unfit(m, max(gpus, key=lambda g: g.total_mib)))
         for m, ok in zip(menu, runnable)], default_model)]
 
@@ -654,11 +661,10 @@ def _on_path(command: Path) -> bool:
     return bool(found) and Path(found).resolve() == command.resolve()
 
 
-def _disk_check(model: Model, engine: str) -> None:
+def _disk_check(needed: float) -> None:
     where = config.state_dir()
     where.mkdir(parents=True, exist_ok=True)
     free_gb = shutil.disk_usage(where).free / 1e9
-    needed = model.download_gb + RUNTIME_GB[engine]
     if free_gb < needed:
         raise RuntimeError(f"This needs about {needed:.0f} GB of disk and {where} has {free_gb:.0f} GB free.")
 
@@ -673,16 +679,22 @@ def _unpack(archive: Path) -> str:
 
 
 def _package_base(python: Path, package: Path, gpu: Gpu) -> dict:
-    """The public weights a package builds on, at the revision it was tested with, and what its code imports."""
+    """What a package.json asks for: the files it runs on, at the revision it was tested with, and its imports."""
     wanted = json.loads((package / "package.json").read_text())
     subprocess.run([str(python), "-m", "pip", "install", "--quiet", *wanted["requires"]], check=True)
     base = wanted["base"]
+    try:
+        listing = _HUB_REQUEST("GET", f"{HUB}/api/models/{base['repo']}/tree/{base['revision']}?recursive=true", timeout=30)
+        listing.raise_for_status()
+    except requests.RequestException as e:
+        raise RuntimeError(f"Hugging Face did not answer ({e}). Run the same command again in a moment.") from e
+    _disk_check(sum(f["size"] for f in listing.json() if f["path"] in base["files"]) / 1e9)
     folder = download(python, f"{base['repo']}@{base['revision']}", patterns=base["files"])
-    return {"base_path": str(Path(folder) / base["files"][0]), "experts_in_ram": gpu.total_mib < WHOLE_PACKAGE_MIB}
+    return {"base_path": str(Path(folder) / base["files"][0]), "part_in_ram": gpu.total_mib < WHOLE_PACKAGE_MIB}
 
 
 def install(choice: Choice, saved: dict) -> dict:
-    _disk_check(choice.model, choice.runs_on)
+    _disk_check(choice.model.download_gb + RUNTIME_GB[choice.runs_on])
     server_manager.stop()
 
     engine = choice.runs_on
@@ -806,7 +818,7 @@ def choices(gpus: Sequence[Gpu], saved: dict) -> dict:
                   "free_gb": round(g.free_mib / 1024, 1)} for g in gpus],
         "engines": {e: ENGINE_OPTIONS[e].detail for e in ENGINES},
         "startup": STARTUP,
-        "models": [{"model": m.repo.split("/")[-1], "title": m.title, "about": m.blurb, "download_gb": m.download_gb,
+        "models": [{"model": m.repo.split("/")[-1], "title": m.title, "about": m.blurb, "download_gb": m.download_gb or None,
                     "needs_licence": m.licensed, "options": options(m)} for m in listed_models()],
         "installed": {k: saved[k] for k in ("model", "gpu", "engine", "startup") if k in saved},
         "recommended": recommended,
@@ -817,8 +829,8 @@ def _print_choices(found: dict) -> None:
     for g in found["gpus"]:
         print(f"GPU {g['gpu']}: {g['name']} ({g['total_gb']} GB, {g['free_gb']} GB free)")
     for m in found["models"]:
-        print(f"\n{m['model']}: {m['about']}, {m['download_gb']} GB download"
-              + (", needs an Abyss Licence" if m["needs_licence"] else ""))
+        print(f"\n{m['model']}: {m['about']}, "
+              + ("needs an Abyss Licence" if m["needs_licence"] else f"{m['download_gb']} GB download"))
         for o in m["options"]:
             print(f"  --gpu {o['gpu']} --engine {o['engine']}" + ("" if o["runs"] else f"   no: {o['why_not']}"))
     print("\nRecommended:\n  " + (found["recommended"].get("command") or found["recommended"]["none"]))

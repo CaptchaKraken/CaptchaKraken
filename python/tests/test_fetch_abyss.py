@@ -1,4 +1,4 @@
-"""`captchakraken fetch abyss` installs Abyss V3 from its gated package on every GPU; and anyone the Hub will refuse a licensed model learns why before torch and vLLM download."""
+"""`captchakraken fetch abyss` installs Abyss V3 from its gated package on NVIDIA cards and Macs; and anyone the Hub will refuse a licensed model learns why before torch and vLLM download."""
 
 import json
 import os
@@ -61,12 +61,46 @@ V3 = next(m for m in selfhost.MODELS if m.repo == selfhost.ABYSS_V3)
 
 @pytest.mark.parametrize("name", ["abyss", "Abyss-V3", "CaptchaKraken/Abyss-V3"])
 @pytest.mark.parametrize("gpu", [GPU, MAC, OLD], ids=lambda g: g.name)
-def test_abyss_is_v3_on_llamacpp_on_every_card(name, gpu, monkeypatch):
+def test_abyss_is_v3_on_llamacpp_on_nvidia_and_macs(name, gpu, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "darwin" if gpu is MAC else "linux")
     monkeypatch.setattr(selfhost, "_ram_gb", lambda: 62.0)
     choice = selfhost._from_flags([gpu], {}, name, None, None)
     assert (choice.model, choice.runs_on) == (V3, selfhost.LLAMACPP)
     with pytest.raises(RuntimeError, match="Docker package|NVIDIA GPU|compute capability"):
         selfhost._from_flags([gpu], {}, name, None, None, selfhost.VLLM)
+
+
+def test_v3_is_kept_off_amd_until_it_passes_there_and_other_models_are_not(monkeypatch):
+    monkeypatch.setattr(selfhost, "_ram_gb", lambda: 62.0)
+    monkeypatch.setattr(sys, "platform", "linux")
+    amd = selfhost.Gpu(1, "RX 7900 XTX", 24560, 24000, 0.0, "0000:70:00.0")
+    with pytest.raises(RuntimeError, match="not cleared for AMD"):
+        selfhost._from_flags([amd], {}, "abyss", None, None)
+    for model in selfhost.listed_models():
+        if model is not V3:
+            assert selfhost._from_flags([amd], {}, model.repo, None, None).runs_on == selfhost.LLAMACPP
+
+
+def test_the_list_says_v3_needs_a_licence_and_not_how_big_it_is(monkeypatch, capsys):
+    monkeypatch.setattr(selfhost, "_ram_gb", lambda: 62.0)
+    found = selfhost.choices([GPU], {})
+    v3 = next(m for m in found["models"] if m["model"] == "Abyss-V3")
+    assert v3["needs_licence"] and v3["download_gb"] is None
+    selfhost._print_choices(found)
+    line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Abyss-V3"))
+    assert line == "Abyss-V3: our most accurate model, needs an Abyss Licence"
+
+
+def test_a_hub_that_does_not_answer_is_said_plainly(tmp_path, monkeypatch):
+    (tmp_path / "package.json").write_text(json.dumps(
+        {"base": {"repo": "a/b", "revision": "abc", "files": ["one.gguf"]}, "requires": []}))
+
+    def down(*a, **k):
+        raise requests.ConnectionError("no route")
+    monkeypatch.setattr(selfhost, "_HUB_REQUEST", down)
+    monkeypatch.setattr(selfhost.subprocess, "run", lambda *a, **k: None)
+    with pytest.raises(RuntimeError, match="Hugging Face did not answer"):
+        selfhost._package_base(Path("python"), tmp_path, GPU)
 
 
 def test_a_machine_too_small_for_v3_is_told_what_is_missing(monkeypatch):
@@ -109,7 +143,12 @@ def test_v3_installs_its_package_and_the_weights_it_names(tmp_path, monkeypatch,
     monkeypatch.setenv("CAPTCHA_KRAKEN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(selfhost, "download", download)
     monkeypatch.setattr(selfhost.subprocess, "run", lambda cmd, **k: ran.append(cmd[-1]))
-    for name in ("_disk_check", "check_reachable", "install_client"):
+    sizes = [{"path": "q4/one.gguf", "size": 2e9}, {"path": "q4/two.gguf", "size": 1e9}, {"path": "other", "size": 9e9}]
+    monkeypatch.setattr(selfhost, "_HUB_REQUEST", lambda *a, **k: types.SimpleNamespace(
+        raise_for_status=lambda: None, json=lambda: sizes))
+    room = []
+    monkeypatch.setattr(selfhost, "_disk_check", room.append)
+    for name in ("check_reachable", "install_client"):
         monkeypatch.setattr(selfhost, name, lambda *a: None)
     monkeypatch.setattr(selfhost, "fetch_pointer_states", lambda: Path("/bin/pointer_states"))
     monkeypatch.setattr(selfhost, "make_venv", lambda where: Path("/env/bin/python"))
@@ -119,11 +158,12 @@ def test_v3_installs_its_package_and_the_weights_it_names(tmp_path, monkeypatch,
     monkeypatch.setattr("captchakraken.demo", sys.modules["captchakraken.demo"], raising=False)
     gpu = GPU._replace(total_mib=total_mib, pci="0000:01:00.0")
     selfhost.install(selfhost.Choice(V3, gpu, selfhost.ALWAYS_ON, selfhost.LLAMACPP), {})
+    assert room == [selfhost.RUNTIME_GB[selfhost.LLAMACPP], 3.0]
     assert ran == [(V3.repo, "", [V3.package]), "some==1", ("a/b@abc", "", ["q4/one.gguf", "q4/two.gguf"])]
     command = selfhost.server_manager.build_serve_command()
     assert command[command.index("--base") + 1] == str(base / "q4/one.gguf")
     assert command[command.index("--model") + 1] == str(tmp_path / "state/packages/abyss-v3-llamacpp")
-    assert ("--experts-in-ram" in command) is in_ram
+    assert ("--part-in-ram" in command) is in_ram
     selfhost.config.selfhost.cache_clear()
 
 
