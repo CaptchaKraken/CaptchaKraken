@@ -2434,15 +2434,25 @@ class PageSolver:
         Only the HTTP request crosses to the worker thread: sync Playwright is thread-affine.
         """
         pool = ThreadPoolExecutor(max_workers=1)
+        photo_is_old: Optional[bool] = None
+
+        def answered() -> bool:
+            # The film starts after the photo the model reads, and may never have seen the screen on it.
+            nonlocal photo_is_old
+            if not fut.done() or fut.exception() is not None:
+                return False
+            if photo_is_old is None:
+                photo_is_old = self._frame_changed_since(element, shot, self.config.stale_frame_diff_threshold)
+            return not photo_is_old
+
         try:
             fut = pool.submit(self._get_solution, shot, puzzle_source, retry_mode, text_mode)
             with self._phase(Phase.BURST):
-                frames, order, moved, burst_ms, _cycled = self._burst(
-                    element, answered=lambda: fut.done() and fut.exception() is None)
+                frames, order, moved, burst_ms, _cycled = self._burst(element, answered=answered)
             if not moved:
                 with self._phase(Phase.INFERENCE):
                     actions, usage = fut.result()
-                if len(order) > 1:
+                if len(order) > 1 or photo_is_old:
                     # Moved once and settled: re-read the screen it came to rest on.
                     try:
                         self._screenshot(element, shot)

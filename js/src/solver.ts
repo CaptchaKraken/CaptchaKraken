@@ -1195,11 +1195,14 @@ export class CaptchaKrakenSolver {
         }
         // The film is a check beside the ask, not a step after it: a board that has not moved by now is answered
         // now, and one that moves later is filmed when the answer fails.
-        this.filmCutShort = still !== null && rec.heldStill();
+        // A photo that is not a frame of the film may show a screen the film never saw.
+        const photoIsOld = still !== null && !filmed && rec.heldStill()
+          && await this.captchaFrameChangedSince(captchaElement, screenshotPath, cfg.staleFrameDiffThreshold ?? 0.02);
+        this.filmCutShort = still !== null && !photoIsOld && rec.heldStill();
         const cycling = !this.filmCutShort && await this.ph(Phase.BURST, () => rec.verdict());
         if (!cycling) {
           if (this.filmCutShort) console.log('[animated] answered beside the film; the board has not moved');
-          const movedOnce = rec.screensSeen() > 1;
+          const movedOnce = photoIsOld || rec.screensSeen() > 1;
           await rec.abandon();
           if (stillError) throw stillError;
           if (movedOnce) {

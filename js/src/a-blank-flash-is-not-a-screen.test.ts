@@ -15,6 +15,14 @@ const FLOOR_MS = 200;
  */
 async function film(screen: (ms: number) => string): Promise<{ screens: Set<string>; moved: boolean; ms: number }> {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  try {
+    return await filmOnMockClock(screen);
+  } finally {
+    mock.timers.reset();
+  }
+}
+
+async function filmOnMockClock(screen: (ms: number) => string) {
   const solver: any = new CaptchaKrakenSolver({ videoBurstDurationMs: FLOOR_MS, videoBurstMaxMs: 2000, videoBurstFps: 100 });
   const t0 = Date.now();
   solver.shot = async (_el: any, dest: string) => fs.writeFileSync(dest, screen(Date.now() - t0));
@@ -28,7 +36,6 @@ async function film(screen: (ms: number) => string): Promise<{ screens: Set<stri
   }
   const { dir, moved } = await finished;
   const ms = Date.now() - t0;
-  mock.timers.reset();
   const screens = new Set(fs.readdirSync(dir).map((f) => fs.readFileSync(`${dir}/${f}`, 'utf8')));
   fs.rmSync(dir, { recursive: true, force: true });
   return { screens, moved, ms };

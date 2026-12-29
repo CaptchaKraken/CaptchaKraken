@@ -1,8 +1,12 @@
 # The burst runs on a virtual clock: a loop that waited on the model would film to the ceiling in virtual time while the
 # model's real wait ran, so the count still tells them apart, and the test no longer measures the runner's cadence.
+import contextlib
 import sys
 import time
+from concurrent.futures import Future
 from pathlib import Path
+
+import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
@@ -113,30 +117,53 @@ def test_a_board_that_moved_is_filmed_past_the_answer(monkeypatch):
     assert moved and filmed >= floor
 
 
-def test_the_ask_ends_the_film_only_with_an_answer(monkeypatch):
-    for error in (None, RuntimeError("no answer")):
-        solver = PageSolver(config=PageSolverConfig())
-        seen = {}
+class _Now:
+    """An executor that has answered by the time it is asked, so no test here waits on a thread."""
 
-        def burst(_element, answered, seen=seen):
-            deadline = time.monotonic() + 1.0
-            while not answered() and time.monotonic() < deadline:
-                time.sleep(0.01)
-            seen["answered"] = answered()
-            return [], ["one"], False, 0.0, False
+    def __init__(self, **_kw):
+        pass
 
-        def ask(*_a, error=error, **_kw):
-            if error:
-                raise error
-            return [], []
-
-        monkeypatch.setattr(solver, "_burst", burst)
-        monkeypatch.setattr(solver, "_get_solution", ask)
+    def submit(self, fn, *args):
+        future = Future()
         try:
-            solver._speculate(object(), "shot.png", "unknown", None, False)
-        except RuntimeError as exc:
-            assert exc is error
-        assert seen["answered"] is (error is None)
+            future.set_result(fn(*args))
+        except Exception as exc:
+            future.set_exception(exc)
+        return future
+
+    def shutdown(self, wait=True):
+        pass
+
+
+@pytest.mark.parametrize("error, photo_is_old, ends", [
+    (None, False, True),
+    (RuntimeError("no answer"), False, False),
+    # The board moved between its photo and the film, whose one screen is not the screen the model read.
+    (None, True, False),
+])
+def test_the_ask_ends_the_film_only_with_an_answer_to_the_board_on_it(monkeypatch, error, photo_is_old, ends):
+    solver = PageSolver(config=PageSolverConfig())
+    seen, asked = [], []
+
+    def burst(_element, answered):
+        seen.append(answered())
+        return [], ["one"], False, 0.0, False
+
+    def ask(*_a, **_kw):
+        asked.append(1)
+        if error:
+            raise error
+        return [], []
+
+    monkeypatch.setattr(page_solver, "ThreadPoolExecutor", _Now)
+    monkeypatch.setattr(solver, "_burst", burst)
+    monkeypatch.setattr(solver, "_get_solution", ask)
+    monkeypatch.setattr(solver, "_frame_changed_since", lambda *_a: photo_is_old)
+    monkeypatch.setattr(solver, "_screenshot", lambda *_a, **_kw: None)
+    with pytest.raises(RuntimeError) if error else contextlib.nullcontext():
+        solver._speculate(object(), "shot.png", "unknown", None, False)
+    assert seen == [ends]
+    assert len(asked) == (2 if photo_is_old else 1), "an answer to a screen that has gone was used"
 
 
 def test_the_wait_for_the_model_is_named(monkeypatch):

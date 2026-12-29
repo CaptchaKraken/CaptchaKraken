@@ -18,10 +18,15 @@ const WIDGET = {
 };
 
 /** One round over a board showing `screen(n, answered)` at shot n, with a model that answers after ten shots. */
-async function round(screen: (n: number, answered: boolean) => string, model: () => any = () => NO_ACTIONS) {
+async function round(screen: (n: number, answered: boolean) => string, model: () => any = () => NO_ACTIONS, photoIsOld = false) {
   const solver: any = new CaptchaKrakenSolver({ videoBurstDurationMs: FLOOR_MS, videoBurstMaxMs: 3 * FLOOR_MS, videoBurstFps: 50 });
   const asked: string[] = [];
-  const t0 = Date.now();
+  let waited = false;
+  const film = solver.startKeyframeBurst.bind(solver);
+  solver.startKeyframeBurst = (...args: any[]) => {
+    const rec = film(...args);
+    return { ...rec, verdict: () => { waited = true; return rec.verdict(); } };
+  };
   let shots = 0;
   let answered = false;
   solver.answerBox = async () => null;
@@ -31,7 +36,7 @@ async function round(screen: (n: number, answered: boolean) => string, model: ()
   solver.paintOf = async () => 'painted';
   solver.shot = async (_el: any, dest: string) => fs.writeFileSync(dest, screen(shots++, answered));
   solver.getVerifyButton = async () => null;
-  solver.captchaFrameChangedSince = async () => false;
+  solver.captchaFrameChangedSince = async () => photoIsOld && asked.length === 1;
   solver.getSolution = async () => {
     asked.push('still');
     while (shots < 10) await new Promise((r) => setTimeout(r, 5));
@@ -40,13 +45,13 @@ async function round(screen: (n: number, answered: boolean) => string, model: ()
   };
   solver.getAnimatedSolution = async () => { asked.push('video'); return NO_ACTIONS; };
   const failed = await solver.solveSingle({}, WIDGET, 1, null).then(() => null, (e: Error) => e);
-  return { solver, asked, failed, ms: Date.now() - t0 };
+  return { solver, asked, failed, waited };
 }
 
 test('a board that has not moved is answered when the model answers', async () => {
-  const { asked, ms } = await round(() => 'one-screen');
+  const { asked, waited } = await round(() => 'one-screen');
   assert.deepEqual(asked, ['still']);
-  assert.ok(ms < FLOOR_MS, `the answer waited ${ms}ms for the film`);
+  assert.equal(waited, false, 'the answer waited for the film');
 });
 
 test('a board that moved while the model read it is solved as a video', async () => {
@@ -60,6 +65,13 @@ test('a second screen is enough to wait for the film', async () => {
   assert.deepEqual(asked, ['still', 'video']);
 });
 
+test('a board that moved between its photo and the film waits for the film and is read again', async () => {
+  // The film's one screen is not the screen the model read.
+  const { asked, waited } = await round(() => 'one-screen', undefined, true);
+  assert.equal(waited, true);
+  assert.deepEqual(asked, ['still', 'still']);
+});
+
 test('a board answered before its film was done is filmed if the answer fails', async () => {
   const { solver } = await round(() => 'one-screen');
   assert.equal(solver.shouldRetryAsAnimated('unknown'), true);
@@ -68,7 +80,7 @@ test('a board answered before its film was done is filmed if the answer fails', 
 });
 
 test('an ask that failed leaves the film to finish', async () => {
-  const { failed, ms } = await round(() => 'one-screen', () => { throw new Error('no answer'); });
+  const { failed, waited } = await round(() => 'one-screen', () => { throw new Error('no answer'); });
   assert.match(String(failed), /no answer/);
-  assert.ok(ms >= FLOOR_MS, 'there was no answer to act on, yet the film was cut short');
+  assert.equal(waited, true, 'there was no answer to act on, yet the film was cut short');
 });
