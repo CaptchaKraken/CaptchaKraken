@@ -419,7 +419,9 @@ test('an overshoot stays within the room it is given', () => {
   for (const room of [0, 6]) for (const [s, e] of reaches) {
     const dx = e[0] - s[0], dy = e[1] - s[1], length = Math.hypot(dx, dy);
     for (let k = 0; k < 50; k++) {
-      for (const p of trajectory(s, e, new Motion(), room)[0]) assert.ok(((p[0] - e[0]) * dx + (p[1] - e[1]) * dy) / length <= room + 1e-6);
+      const [points] = trajectory(s, e, new Motion(), room);
+      assert.deepEqual([points[0], points[points.length - 1]], [s, e]);
+      for (const p of points) assert.ok(((p[0] - e[0]) * dx + (p[1] - e[1]) * dy) / length <= room + 1e-6);
     }
   }
 });

@@ -13,9 +13,9 @@ through GitHub, mints and revokes API keys for the solving endpoint, and reads
 back what you have spent.
 
 ```bash
-claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0
-openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0
-hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.0 --env npm_config_yes=true
+claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1
+openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.1
+hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.1 --env npm_config_yes=true
 ```
 
 The [CaptchaKraken skill](../skills/captchakraken/SKILL.md) teaches an agent when

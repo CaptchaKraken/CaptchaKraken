@@ -1,10 +1,10 @@
 # Builds native/pointer_states, the llama.cpp binary `captchakraken fetch`
-# downloads for GPUs the vLLM build has no kernels for, and attaches it to the
+# downloads for Macs and for GPUs the vLLM build has no kernels for, and attaches it to the
 # GitHub release `pointer-states-<llama.cpp tag>` as a draft.
 #
 # Run by hand, only when the llama.cpp pin or the tool changes. The draft is
 # published by a maintainer after the GGUF models are scored through it, and its
-# sha256 (printed in the job summary) goes into selfhost.POINTER_STATES_SHA256.
+# sha256 (printed in the job summary) goes into selfhost.POINTER_STATES.
 # Docker builds are not byte-reproducible, so the sha256 is always the one of
 # the asset actually published.
 name: pointer_states binary
@@ -16,7 +16,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -40,3 +40,25 @@ jobs:
             --notes "pointer_states for self-hosting on GPUs vLLM cannot run on. See native/pointer_states."
           gh release upload "$tag" pointer_states-linux-x86_64 --clobber
           echo "$tag: sha256 $sum" >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    needs: linux  # it creates the draft
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build
+        run: native/pointer_states/build.sh
+      - name: Check it links only what macOS ships
+        run: |
+          bin=native/pointer_states/build/pointer_states
+          extra=$(otool -L "$bin" | tail -n +2 | grep -vE '^\s+(/usr/lib/|/System/Library/)' || true)
+          test -z "$extra" || { echo "unexpected runtime libraries: $extra"; exit 1; }
+          "$bin" --list-devices
+      - name: Attach to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="pointer-states-$(sed -n 's/^LLAMA_CPP_TAG=//p' native/pointer_states/build.sh)"
+          cp native/pointer_states/build/pointer_states pointer_states-macos-arm64
+          gh release upload "$tag" pointer_states-macos-arm64 --clobber
+          echo "$tag: macos sha256 $(shasum -a 256 pointer_states-macos-arm64 | cut -d' ' -f1)" >> "$GITHUB_STEP_SUMMARY"

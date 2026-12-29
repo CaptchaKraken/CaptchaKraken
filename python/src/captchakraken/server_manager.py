@@ -1,5 +1,7 @@
 import json
 import os
+import plistlib
+import re
 import shutil
 import signal
 import subprocess
@@ -20,6 +22,8 @@ LOG_FILE = STATE_DIR / "vllm.log"
 # `captchakraken stop` means off: a solve must not quietly start the server again.
 STOPPED_FILE = STATE_DIR / "server.stopped"
 UNIT = "captchakraken-local.service"
+# The same service on a Mac, which has launchd instead of systemd.
+AGENT = "com.captchakraken.local"
 
 STARTUP_TIMEOUT_S = int(os.getenv("CAPTCHA_KRAKEN_STARTUP_TIMEOUT", "600"))
 
@@ -141,13 +145,13 @@ def _spawn() -> subprocess.Popen:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     if not _vllm_available():
         raise RuntimeError(
-            "vLLM is not installed, so a local server can't be started. Run "
+            "No local server is installed. Run "
             "`captchakraken fetch`, or point VLLM_BASE_URL at a server you already run."
         )
     cmd = build_serve_command()
     _log("starting: " + " ".join(cmd))
     logf = open(LOG_FILE, "ab", buffering=0)
-    logf.write(f"\n=== captchakraken starting vLLM at {time.strftime('%Y-%m-%dT%H:%M:%S')} ===\n"
+    logf.write(f"\n=== captchakraken starting the server at {time.strftime('%Y-%m-%dT%H:%M:%S')} ===\n"
                .encode())
     proc = subprocess.Popen(
         cmd,
@@ -181,7 +185,7 @@ def log_tail(lines: int = 15) -> str:
 
 
 def _always_on() -> bool:
-    return config.selfhost_active().get("startup") == "always" and _systemd_available()
+    return config.selfhost_active().get("startup") == "always" and (sys.platform == "darwin" or _systemd_available())
 
 
 def _systemd_available() -> bool:
@@ -203,6 +207,66 @@ def _unit_text() -> str:
         "Restart=on-failure\nRestartSec=10\n\n"
         "[Install]\nWantedBy=default.target\n"
     )
+
+
+def _agent_path() -> Path:
+    return Path.home() / "Library" / "LaunchAgents" / f"{AGENT}.plist"
+
+
+def _agent_domain() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def _agent_plist() -> bytes:
+    return plistlib.dumps({
+        "Label": AGENT,
+        "ProgramArguments": [_serve_python(), "-m", "captchakraken.cli", "server", "run"],
+        "EnvironmentVariables": {"CAPTCHA_KRAKEN_STATE_DIR": str(config.state_dir())},
+        "StandardOutPath": str(LOG_FILE),
+        "StandardErrorPath": str(LOG_FILE),
+        "RunAtLoad": True,
+        "KeepAlive": {"SuccessfulExit": False},
+        "ThrottleInterval": 10,
+        # A background agent is held to the efficiency cores, and a solve waits for this one.
+        "ProcessType": "Interactive",
+    })
+
+
+def _agent_runs() -> int:
+    """How often launchd has started it; 0 when it is not loaded."""
+    out = subprocess.run(["launchctl", "print", f"{_agent_domain()}/{AGENT}"], capture_output=True, text=True).stdout
+    found = re.search(r"\bruns = (\d+)", out)
+    return int(found[1]) if found else 0
+
+
+def _agent_off() -> None:
+    subprocess.run(["launchctl", "bootout", f"{_agent_domain()}/{AGENT}"], capture_output=True)
+    _agent_path().unlink(missing_ok=True)
+    # bootout returns before the server has let go of its memory, and launchd refuses to load it again until then.
+    for _ in range(60):
+        if not _agent_runs():
+            return
+        time.sleep(0.5)
+    raise RuntimeError(f"launchd did not stop the service. Try: launchctl bootout {_agent_domain()}/{AGENT}")
+
+
+def _start_agent(base_url: str) -> dict:
+    _agent_off()
+    path = _agent_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(_agent_plist())
+    loaded = subprocess.run(["launchctl", "bootstrap", _agent_domain(), str(path)], capture_output=True, text=True)
+    if loaded.returncode != 0:
+        path.unlink(missing_ok=True)
+        raise RuntimeError(f"launchd did not take the service: {loaded.stderr.strip()}. It runs in your desktop "
+                           "session: log in on the Mac itself, or choose Warm start (--startup first-solve).")
+    # A second run means the first one crashed while loading, and launchd would go on for ever.
+    ok = _wait_healthy(base_url, STARTUP_TIMEOUT_S, alive=lambda: _agent_runs() < 2)
+    crashed = not ok and _agent_runs() >= 2
+    if crashed:
+        _agent_off()
+    return {"status": "running" if ok else "crashed" if crashed else "timeout", "base_url": base_url, "unit": AGENT,
+            "log": str(LOG_FILE)}
 
 
 def _unit_running() -> bool:
@@ -279,7 +343,7 @@ def start(background: bool = True) -> dict:
     if not background:
         run_foreground()
     if _always_on():
-        return _start_unit(base_url)
+        return _start_agent(base_url) if sys.platform == "darwin" else _start_unit(base_url)
     _spawn()
     ok = _wait_healthy(base_url, STARTUP_TIMEOUT_S)
     return {
@@ -293,7 +357,7 @@ def start(background: bool = True) -> dict:
 def run_foreground() -> None:
     if not _vllm_available():
         raise RuntimeError(
-            "vLLM is not installed. Run `captchakraken fetch`."
+            "No local server is installed. Run `captchakraken fetch`."
         )
     cmd = build_serve_command()
     os.execvpe(cmd[0], cmd, _serve_env())
@@ -304,6 +368,9 @@ def stop() -> dict:
     if config.selfhost():
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         STOPPED_FILE.touch()
+    if sys.platform == "darwin" and _agent_path().exists():
+        was_on = _agent_runs() > 0
+        _agent_off()
     if _unit_installed():
         was_on = _unit_running()
         subprocess.run(["systemctl", "--user", "disable", "--now", UNIT], capture_output=True)

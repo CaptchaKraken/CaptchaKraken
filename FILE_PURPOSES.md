@@ -87,7 +87,7 @@ answers with a frame number the driver then waits for on screen.
 | `.github/scripts/mcp-smoke.mjs` | A twenty-line MCP client, so CI can prove the built server actually speaks the protocol: initialize over stdio, then assert `tools/list` comes back non-empty. |
 | `.github/scripts/check-file-purposes.mjs` | The stage-1 gate: compares `git ls-files` against the entries in this file and exits non-zero on drift in either direction — a tracked file with no entry, an entry naming a path that is gone, or a path listed twice. No dependencies, so it runs before anything is installed. |
 | `.github/workflows/ci.yml` | The hermetic gate on every PR into `main` or `dev` — no GPU, no network, no weights: the whole Python suite on 3.11 and 3.12, the TypeScript driver's type-check and `node:test` suite, and the MCP server's build plus the smoke test above. Also reused by `publish.yml`. |
-| `.github/workflows/pointer-states.yml` | Run by hand: builds `native/pointer_states` in Docker, checks it links only libvulkan and glibc, and attaches it to a draft `pointer-states-<llama.cpp tag>` release with its sha256 in the job summary. A maintainer publishes the draft after the GGUF models are scored through it. |
+| `.github/workflows/pointer-states.yml` | Run by hand: builds `native/pointer_states` for Linux (in Docker) and macOS, checks each links only what the system ships, and attaches it to a draft `pointer-states-<llama.cpp tag>` release with its sha256 in the job summary. A maintainer publishes the draft after the GGUF models are scored through it. |
 | `.github/workflows/promote.yml` | The required check that `main` only ever takes a pull request from this repository's own `dev` branch. Branch protection cannot express which branch may be the *source* of a merge, so it lives here. |
 | `.github/workflows/publish.yml` | On a push to `main`: run the CI gate, then publish both ports and the MCP server at the version in their own manifests. Tokenless via OIDC trusted publishing, and idempotent — a version already on the registry is skipped, not failed. |
 | `.github/workflows/tier3-request.yml` | Asks the repository named by the `GATE_REPO` variable to run the Tier 3 driver gate against this pull request's exact commit, and to post a redacted result back: the `tier3/driver-gate` commit status plus a comment with per-port and per-vendor pass rates. The fixtures are not in this repo, so the gate is not run here. |
@@ -177,7 +177,7 @@ answers with a frame number the driver then waits for on screen.
 | `js/scripts/copy-python.mjs` | Build step that copies repo-root `python/` into `js/python/`, because npm can only pack files inside the package root and the engine has exactly one source of truth. Skips tests, venvs and caches. |
 | `js/bin/captchakraken.js` | `npx captchakraken`: forwards to the Python engine's command in the package's own environment. |
 | `js/scripts/record-mouse-cross-port.cjs` | Records `python/tests/fixtures/myuri_cross_port.json` from the built JS port, so Tier 1 (which has no node) can pin the Python mouse to it exactly. Never re-run it to make that test pass. |
-| `js/scripts/setup-python.js` | The `postinstall`: create a venv beside the bundled engine and install it, so `captchakraken` works out of the box. Opt out with `CAPTCHA_KRAKEN_SKIP_PYTHON_SETUP=1`; force an interpreter with `CAPTCHA_KRAKEN_PYTHON`. |
+| `js/scripts/setup-python.js` | The `postinstall`: create a venv beside the bundled engine and install it, with a Python uv downloads when the machine has none new enough, so `captchakraken` works out of the box. Opt out with `CAPTCHA_KRAKEN_SKIP_PYTHON_SETUP=1`; force an interpreter with `CAPTCHA_KRAKEN_PYTHON`. |
 
 ### `js/src/` — runtime
 
@@ -225,6 +225,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-typed-answer-is-sent.test.ts` | A typed answer is sent: BotDetect's Validate beside the widget is pressed after typing, a host form's own Submit never is, and CyberSiara's self-checking modal is found and typed into with nothing pressed. |
 | `js/src/an-unchanged-board-keeps-its-hash.test.ts` | An unchanged board keeps its hash while a verdict toast comes and goes: the identity's photograph leaves every feedback selector out, and the model's photograph does not. |
 | `js/src/an-attached-browser-is-solved-in-one-named-tab.test.ts` | `pickTab` solves the only tab or the one `urlContains` names, and refuses with the list of open tabs when it cannot tell; `attach`'s flags. Twin of the Python test of the same name. |
+| `js/src/a-machine-without-python-gets-one.test.ts` | The npm postinstall: a Python that is too old is passed over for one uv installs, and one that is new enough is used with nothing downloaded. |
 | `js/src/attach-prints-one-answer-and-always-detaches.test.ts` | What `attach`'s stdout promises: one JSON line whatever fails, the solver's log on stderr, the browser always detached, the install hint without `playwright-core`, and the bin's first-run setup kept off stdout. Uses a stand-in `playwright-core`, never a browser. |
 | `js/src/our-own-gesture-is-not-animation.test.ts` | The pointer leaves the board before it is judged, and a board that changed only under our hover is a still board. |
 | `js/src/puppeteer-adapter.test.ts` | The adapter's translation layer, pinned difference by difference. |
@@ -527,7 +528,9 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_frame_keeps_its_colours_and_its_pixels.py` | Frames stay BGR from disk to model, grey and movement use OpenCV's weights and threshold, and resizes reproduce OpenCV's pixels. |
 | `python/tests/test_a_reask_is_a_different_sample.py` | Re-asking a refused board must actually produce a different sample, not the same answer again. |
 | `python/tests/test_a_repeat_on_a_silent_board.py` | A repeated answer counts as a refusal only if the widget contacted its server, and one board reads as one board however its picture was captured. |
-| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` says how to install Abyss V3; for a licensed model fetched by name, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
+| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` installs Abyss V3 from its gated package on every GPU, or says what the machine lacks; for a licensed model, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
+| `python/tests/test_fetch_finds_every_gpu.py` | `fetch` lists NVIDIA, AMD and Apple GPUs, leaves out integrated graphics beside a real card, and prints its choices as text or JSON. |
+| `python/tests/test_a_mac_keeps_the_server_on.py` | **Always on** on a Mac: the launch agent that starts the server, brings it back, and stays off after `stop`. |
 | `python/tests/test_fetch_command.py` | The `fetch` command's plan: what it would pull, upgrade and restart, without doing any of it. |
 | `python/tests/test_overlay_is_what_the_model_reads.py` | `add_overlays_to_image` is exported API and the model reads what it draws. Pins where marks land for each of the two accepted bbox forms, that the source is not overwritten when an output path is given, that the result is RGB, and that an unusable box raises instead of writing a wrong overlay. |
 | `python/tests/test_find_checkbox_rejects_what_is_not_a_checkbox.py` | The tick box of every vendor's widget is found by pixel arithmetic on real captures in a language none of its thresholds were tuned against; a ticked widget, GeeTest's selector-clicked bar, a blank page, a grid tile, a disc and an unreadable file give none; every fixture on disk is named by one of its lists. |
@@ -568,7 +571,8 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | File | Purpose |
 | --- | --- |
 | `native/pointer_states/pointer_states.cpp` | Stock libllama + libmtmd returning the final hidden state of every prompt token, which the pointer heads read; one JSON line each way per board, and the token layout so the caller can check it against the model's processor. `--list-devices` is what `fetch` checks Vulkan with. |
-| `native/pointer_states/CMakeLists.txt` | Builds it static against the pinned llama.cpp source with the Vulkan backend, so the binary needs only `libvulkan.so.1` and glibc. |
+| `native/pointer_states/CMakeLists.txt` | Builds it static against the pinned llama.cpp source, with Metal on a Mac and Vulkan elsewhere, so the binary needs only what the system ships, and on Linux `libvulkan.so.1`. |
+| `native/pointer_states/token-states.patch` | Pads per-token states to the width llama.cpp reads them at; without it, it reads past the end for a model whose states are narrower. |
 | `native/pointer_states/build.sh` | Downloads the pinned llama.cpp release and builds; its tag is the one `selfhost.POINTER_STATES_RELEASE` names (a test checks). |
 | `native/pointer_states/Dockerfile` | The release build: Ubuntu 22.04 and the LunarG Vulkan SDK, so the binary runs on glibc 2.35 and newer. |
 | `native/pointer_states/README.md` | How to build it, publish it, and the protocol. |

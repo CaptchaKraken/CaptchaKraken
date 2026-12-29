@@ -393,17 +393,24 @@ def _fetch_setup(args):
     parser = argparse.ArgumentParser(prog="captchakraken fetch",
                                      description="Choose a model, a GPU, an engine and a startup mode, then install and start it.")
     parser.add_argument("name", nargs="?", default=None,
-                        help="set up this model with the defaults, e.g. `TwilightV2-2B`; `abyss` says how to install Abyss V3")
+                        help="set up this model with the defaults, e.g. `TwilightV2-2B`; `abyss` is Abyss V3, for Abyss Licence holders")
     parser.add_argument("--yes", "-y", action="store_true", help="ask nothing: previous choices, then the defaults")
     parser.add_argument("--model", default=None, help="with --yes: " + ", ".join(
         m.repo.split("/")[-1] for m in selfhost.listed_models()))
-    parser.add_argument("--gpu", type=int, default=None, help="with --yes: the nvidia-smi GPU index")
+    parser.add_argument("--gpu", type=int, default=None, help="with --yes: the GPU's number in --list")
     parser.add_argument("--startup", default=None, choices=[selfhost.ALWAYS_ON, selfhost.FIRST_SOLVE],
                         help="with --yes: always on, or start on the first solve")
     parser.add_argument("--engine", default=None, choices=list(selfhost.ENGINES),
                         help="with --yes: vllm (the default where the card has kernels for it) or llamacpp "
-                             "(any GPU with Vulkan, a smaller install)")
+                             "(NVIDIA, AMD, Intel or Apple GPUs, a smaller install)")
+    parser.add_argument("--list", action="store_true",
+                        help="print the GPUs, models and engines this machine can use, and change nothing")
+    parser.add_argument("--json", action="store_true", help="with --list: as JSON, for scripts and AI agents")
     opts = parser.parse_args(args)
+    if opts.json and not opts.list:
+        parser.error("--json goes with --list")
+    if opts.list:
+        sys.exit(selfhost.fetch(listing="json" if opts.json else "text"))
     if opts.name:
         if opts.model:
             parser.error("name the model once: as a word or with --model")

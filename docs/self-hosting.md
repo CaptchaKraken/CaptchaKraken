@@ -14,13 +14,15 @@ Or from Python, with no Node involved:
 pipx run captchakraken fetch     # or: uvx captchakraken fetch
 ```
 
-It detects your NVIDIA GPUs and asks:
+It runs on Linux (x86_64) with an NVIDIA, AMD or Intel GPU, and on Macs with Apple
+silicon. `npx` brings its own Python when the machine has none that is 3.11 or
+newer. It finds your GPUs and asks:
 
 1. **Which model.** Midnight V2 4B Q4 is the default.
-2. **Which GPU.** Each detected card is listed with its free memory, and a card
-   too small for the model cannot be picked.
-3. **Which engine**, when the card and model can run on both (see
-   [Choosing the engine](#choosing-the-engine)). vLLM is the default.
+2. **Which GPU.** Each one is listed with its free memory, and one too small for
+   the model cannot be picked.
+3. **Which engine.** Both are listed, and one that cannot run says why (see
+   [Choosing the engine](#choosing-the-engine)).
 4. **When the server runs.**
    - **Always on** starts with the machine and restarts if it crashes.
    - **Warm start** starts now, and after a reboot on the first solve, then
@@ -42,18 +44,20 @@ finds the server through `~/.captchakraken/selfhost.json`.
 | Midnight V2 4B Q4 (default) | 3.8 GB | 8 GB card (measured on an RTX 5060: 5.3 GB in use) |
 | Twilight V2 2B | 4.5 GB | 8 GB card (measured on an RTX 5060: 6.0 GB in use) |
 | Midnight V2 4B (full precision) | 9.1 GB | 16 GB card (estimated from its size, not measured on a 16 GB card) |
+| Abyss V3 (needs an [Abyss Licence](#abyss-licensed)) | 38 GB | 8 GB card and 32 GB of RAM, or a Mac with 40 GB of memory for the GPU |
 
-Allow about 8 GB of disk for the serving stack as well. Self-hosting needs Linux
-and an NVIDIA GPU; on anything else use the [hosted API](./hosted-api.md).
+Allow about 8 GB of disk for the vLLM serving stack as well, or 1 GB for
+llama.cpp. On Windows, use the [hosted API](./hosted-api.md).
 
 ### Choosing the engine
 
-| | vLLM (default) | llama.cpp |
+| | vLLM | llama.cpp |
 |---|---|---|
-| GPUs | NVIDIA, compute capability 7.5 and up | Any GPU with a Vulkan driver, GTX 10 series included |
-| Serving stack | about 8 GB | about 1 GB, plus the Vulkan loader |
+| Default on | NVIDIA, compute capability 7.5 and up | everything else |
+| GPUs | the same, on Linux | Apple silicon through Metal; any GPU with a Vulkan driver, GTX 10 series included |
+| Serving stack | about 8 GB | about 1 GB, plus the Vulkan loader on Linux |
 | Solves | several at once | one at a time |
-| Models | every model `fetch` offers | the ones with a GGUF build: Midnight V2 and Twilight V2 |
+| Models | Midnight V2 and Twilight V2 | Midnight V2, Twilight V2 and Abyss V3 |
 
 llama.cpp's Q4 builds scored the same as the full-precision models on our
 test boards (Midnight V2 0.680 against 0.683, Twilight V2 0.668 against
@@ -114,14 +118,25 @@ captchakraken fetch --yes                     # previous answers, then the defau
 captchakraken fetch --model MidnightV2-4B-q4 --gpu 0 --startup always
 captchakraken fetch --model TwilightV2-2B --startup first-solve
 captchakraken fetch --model TwilightV2-2B --engine llamacpp
-captchakraken fetch abyss                     # how to install Abyss V3, with an Abyss Licence
+captchakraken fetch abyss                     # Abyss V3, with an Abyss Licence
 ```
+
+An AI agent or a script reads the choices first and then makes them:
+
+```bash
+captchakraken fetch --list --json
+```
+
+That installs no model and starts nothing. It prints the GPUs, the engines, the startup modes, and
+for every model which GPU and engine it runs on, or `why_not`. `recommended.command`
+is the command `fetch` would pick itself. `--list` alone prints the same for a person.
 
 ### What it leaves on your machine
 
 Everything is under `~/.captchakraken`, apart from the weights in the Hugging
 Face cache, a `~/.local/bin/captchakraken` link, and with **Always on** a systemd
-user unit, `captchakraken-local.service`. To go back to the hosted API, run
+user unit, `captchakraken-local.service`, or on a Mac the launch agent
+`~/Library/LaunchAgents/com.captchakraken.local.plist`. To go back to the hosted API, run
 `captchakraken stop` and delete `~/.captchakraken/selfhost.json`. Setting
 `VLLM_BASE_URL` also overrides this install for that process.
 
@@ -196,7 +211,9 @@ a card older than compute capability 7.5 runs the same endpoint on llama.cpp.
 ```bash
 pip install torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cpu
 pip install "captchakraken[serve-llamacpp]"
-curl -fL -o pointer_states https://github.com/CaptchaKraken/CaptchaKraken/releases/download/pointer-states-b12819/pointer_states-linux-x86_64
+# On a Mac, download this one instead, and leave out --device below:
+# https://github.com/CaptchaKraken/CaptchaKraken/releases/download/pointer-states-v1.2.0/pointer_states-macos-arm64
+curl -fL -o pointer_states https://github.com/CaptchaKraken/CaptchaKraken/releases/download/pointer-states-v1.2.0/pointer_states-linux-x86_64
 chmod +x pointer_states
 hf download CaptchaKraken/TwilightV2-2B-GGUF --include "*-Q4_K_M.gguf" "mmproj-*.gguf" pointer_heads.safetensors --local-dir TwilightV2-2B-GGUF
 hf download CaptchaKraken/TwilightV2-2B tokenizer.json tokenizer_config.json processor_config.json chat_template.jinja config.json --local-dir TwilightV2-2B
@@ -215,23 +232,28 @@ the server afterward to load them.
 ## Abyss (licensed)
 
 Abyss V3 is served through the hosted API to every account. With an Abyss
-Licence you can also run it yourself. It comes as its own package, and needs
-Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory
-free.
+Licence you can also run it yourself:
 
 1. Buy the licence at <https://captchakraken.com/plans> and connect your Hugging
    Face account on that page.
-2. Install the Hugging Face command line (`pipx install huggingface_hub`), sign in
-   as that account (`hf auth login`), then download Abyss V3 and start it:
+2. Run `captchakraken fetch abyss`. It asks for a Hugging Face token of that
+   account once, or uses `HF_TOKEN` or the login `hf auth login` saved.
+
+It runs on llama.cpp. On a card with less than 40 GB, part of the model stays in
+the machine's RAM, which is why it needs 32 GB of it.
+
+### On vLLM, with Docker
+
+For several solves at once there is a vLLM build, as a Docker package. It needs
+Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory
+free. Sign in with `hf auth login` (`pipx install huggingface_hub`), then:
 
 ```bash
-hf download CaptchaKraken/Abyss-V3 --local-dir .
+hf download CaptchaKraken/Abyss-V3 abyss-v3.tar --local-dir .
 tar -xf abyss-v3.tar && cd abyss-v3
 ./start.sh
 export VLLM_BASE_URL=http://127.0.0.1:8000/v1
 ```
-
-`captchakraken fetch abyss` prints the same steps.
 
 ## Legacy generation-3 chat servers
 

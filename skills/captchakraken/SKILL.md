@@ -1,7 +1,7 @@
 ---
 name: captchakraken
 description: Solve a captcha that blocks a page in the browser you are driving (reCAPTCHA, Cloudflare Turnstile, GeeTest, NetEase Yidun, Tencent, sliders, distorted text), then carry on from the solved page. Use when a site you are automating for the user shows a captcha.
-version: 5.4.1
+version: 5.5.0
 license: LGPL-3.0-only
 homepage: https://captchakraken.com
 metadata:
@@ -31,9 +31,9 @@ Add the MCP server. It provides the `solve_captcha` tool and the account tools.
 
 | Agent | Command |
 |---|---|
-| OpenClaw | `openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0` |
-| Hermes | `hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.0 --env npm_config_yes=true` |
-| Claude Code | `claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0` |
+| OpenClaw | `openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.1` |
+| Hermes | `hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.1 --env npm_config_yes=true` |
+| Claude Code | `claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1` |
 
 OpenClaw names the tools `captchakraken__solve_captcha` and so on, and hides MCP tools in its `minimal`
 tool profile. With a running OpenClaw gateway, `openclaw mcp add` also needs `--no-probe`. Hermes needs its
@@ -85,11 +85,11 @@ tabs; a billing or key problem includes a link to fix it. Do not loop on a failu
 The same solve from a shell, for an agent that runs commands rather than MCP tools:
 
 ```bash
-npx -y -p captchakraken@5.4.1 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
+npx -y -p captchakraken@5.5.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
 ```
 
 It prints one line of JSON, `{"solved": true, "url": ..., "verdicts": [...]}` or
-`{"solved": false, "error": ...}`, and exits 0 when solved. `pip install "captchakraken[attach]==5.4.1"`
+`{"solved": false, "error": ...}`, and exits 0 when solved. `pip install "captchakraken[attach]==5.5.0"`
 gives the same `captchakraken attach` command in Python.
 
 ## Cost

@@ -5,12 +5,42 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+### Added
+
+- **`captchakraken fetch` sets up Macs, AMD and Intel GPUs.** On a Mac with Apple
+  silicon it serves through Metal and keeps the server on with a launch agent; on
+  Linux it finds every graphics card with a Vulkan driver, not only NVIDIA's.
+- **`captchakraken fetch abyss` installs Abyss V3** for Abyss Licence holders, on
+  llama.cpp. It runs on an 8 GB card with 32 GB of RAM, or on a Mac with
+  40 GB of memory for the GPU.
+- **`captchakraken fetch --list` prints every choice**, and why one cannot run
+  here. With `--json` an AI agent or a script reads them, then installs with the
+  matching flags.
+- **`npx captchakraken` brings its own Python** when the machine has none that is
+  3.11 or newer, as on every Mac.
+
+### Changed
+
+- The engine menu always shows both engines and says why one cannot run.
+- llama.cpp is v1.2.0. The prompt reaches it as token ids, so it can no longer be
+  split differently from how the model was trained.
+
+### Fixed
+
+- **llama.cpp read text after a picture at the wrong position.** It counted a
+  picture as one step; the model was trained with as many as its longer side.
+
+## [5.4.1] - 2026-12-29
+
 ### Changed
 
 - `captchakraken fetch abyss` says how to install Abyss V3, which ships as its
   own package. It used to install Abyss V2, which the Abyss Licence no longer
   covers. Abyss V2 is out of the menu; an account that has access to it can still
   fetch it by its full name.
+- `NoCaptchaFoundError` on a page with no vendor's captcha code no longer blames
+  reCAPTCHA v3. It says a captcha you can see there is a custom one, and points
+  to "A captcha the solver does not know" in `docs/usage.md`.
 
 ### Fixed
 
@@ -39,17 +69,6 @@ semantic versioning; v2 is a major, **breaking** release.
   between points stretched the whole movement, by a third in Camoucat and by more
   on a busy machine. The mouse now goes on to where it should be by then, still
   without a jump.
-
-## [5.4.1] - 2026-12-26
-
-### Changed
-
-- `NoCaptchaFoundError` on a page with no vendor's captcha code no longer blames
-  reCAPTCHA v3. It says a captcha you can see there is a custom one, and points
-  to "A captcha the solver does not know" in `docs/usage.md`.
-
-### Fixed
-
 - **GeeTest slides no longer land on a decoy hole.** GeeTest darkens two holes
   the piece was not cut from, and an answer could name one of them. It is now
   checked against the picture on the piece before the slide. The check runs once
