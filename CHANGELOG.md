@@ -7,6 +7,7 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ### Changed
 
+- `captchakraken-mcp` 0.2.1: `solve_captcha` runs client 5.4.1. 0.2.0 runs 5.4.0.
 - `captchakraken fetch abyss` says how to install Abyss V3, which ships as its
   own package. It used to install Abyss V2, which the Abyss Licence no longer
   covers. Abyss V2 is out of the menu; an account that has access to it can still

@@ -31,9 +31,9 @@ Add the MCP server. It provides the `solve_captcha` tool and the account tools.
 
 | Agent | Command |
 |---|---|
-| OpenClaw | `openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.0` |
-| Hermes | `hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.0 --env npm_config_yes=true` |
-| Claude Code | `claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0` |
+| OpenClaw | `openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.2.1` |
+| Hermes | `hermes mcp add captchakraken --command npx --args captchakraken-mcp@0.2.1 --env npm_config_yes=true` |
+| Claude Code | `claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1` |
 
 OpenClaw names the tools `captchakraken__solve_captcha` and so on, and hides MCP tools in its `minimal`
 tool profile. With a running OpenClaw gateway, `openclaw mcp add` also needs `--no-probe`. Hermes needs its
