@@ -450,6 +450,8 @@ export class CaptchaKrakenSolver {
   /** Earlier screens of the same paged puzzle (FunCaptcha), oldest first; the CLI sends them as `--history`. */
   private pointerHistory: string[] = [];
   private repeatedAnswerSeen = false;
+  /** This board was answered as a still before its film could prove it one. */
+  private filmCutShort = false;
   private knownAnimated = false;
   private animatedProbeDone = false;
   /** The one recording for the animated board on screen, and its answer until the widget refuses it. */
@@ -847,6 +849,7 @@ export class CaptchaKrakenSolver {
           // Its own second look, but only once IT fails: what armed it was evidence about the previous board,
           // and left set it filmed every still board after a solve's first miss.
           this.repeatedAnswerSeen = false;
+          this.filmCutShort = false;
           this.animatedProbeDone = false;
           break;
         }
@@ -1190,8 +1193,12 @@ export class CaptchaKrakenSolver {
         } catch (e) {
           stillError = e;
         }
-        const cycling = await this.ph(Phase.BURST, () => rec.verdict());
+        // The film is a check beside the ask, not a step after it: a board that has not moved by now is answered
+        // now, and one that moves later is filmed when the answer fails.
+        this.filmCutShort = still !== null && rec.heldStill();
+        const cycling = !this.filmCutShort && await this.ph(Phase.BURST, () => rec.verdict());
         if (!cycling) {
+          if (this.filmCutShort) console.log('[animated] answered beside the film; the board has not moved');
           const movedOnce = rec.screensSeen() > 1;
           await rec.abandon();
           if (stillError) throw stillError;
@@ -2098,6 +2105,8 @@ export class CaptchaKrakenSolver {
    */
   private startKeyframeBurst(captchaElement: ElementHandle, continuous = false): {
     moved: () => boolean;
+    /** One screen, and nothing else, so far. */
+    heldStill: () => boolean;
     screensSeen: () => number;
     stableFrame: () => string | null;
     ready: () => Promise<SettleVerdict>;
@@ -2235,6 +2244,7 @@ export class CaptchaKrakenSolver {
 
     return {
       moved: () => cycleClosed || flashed,
+      heldStill: () => order.length === 1 && !flashed && !blanks.size,
       screensSeen: () => order.length,
       stableFrame: () => lastFrame,
 
@@ -2555,6 +2565,7 @@ export class CaptchaKrakenSolver {
     this.submitsAtClicks = null;
     this.dropPointerHistory();
     this.repeatedAnswerSeen = false;
+    this.filmCutShort = false;
     this.knownAnimated = false;
     this.animatedProbeDone = false;
     this.discardAnimatedPlan();
@@ -2723,7 +2734,7 @@ export class CaptchaKrakenSolver {
 
   /** One second look per solve: a repeated answer arms it, and the recording it takes spends it. */
   private shouldRetryAsAnimated(puzzleSource: Vendor): boolean {
-    return this.repeatedAnswerSeen && !this.animatedProbeDone
+    return (this.repeatedAnswerSeen || this.filmCutShort) && !this.animatedProbeDone
       && puzzleSource !== Vendor.RECAPTCHA && this.config.videoSolveEnabled !== false;
   }
 

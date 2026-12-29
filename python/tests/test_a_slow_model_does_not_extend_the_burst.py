@@ -81,10 +81,62 @@ def test_a_still_board_films_the_floor_however_slow_the_model_is(monkeypatch):
         f"model rather than on the board")
 
 
-def test_the_floor_is_still_filmed(monkeypatch):
+def _film(monkeypatch, screen, answered_at):
+    """`_burst` over a board showing `screen(n)` at shot n, the model's answer arriving at shot `answered_at`."""
+    import numpy as np
+
+    clock = install(monkeypatch, page_solver)
+    solver = PageSolver(config=PageSolverConfig())
+    solver._reset_animated_state()
+    shots = {"n": 0}
+
+    def fake_shot(_element, path, animations="allow", **_kw):
+        shots["n"] += 1
+        clock.now += 0.005
+        Path(path).write_bytes(screen(shots["n"]))
+
+    monkeypatch.setattr(solver, "_screenshot", fake_shot)
+    monkeypatch.setattr(solver, "_board_painted", lambda _path: True)
+    monkeypatch.setattr("captchakraken.keyframes.read_frame", lambda p: np.zeros((4, 4, 3), dtype=np.uint8))
+    moved = solver._burst(object(), answered=lambda: shots["n"] >= answered_at)[2]
+    return shots["n"], moved
+
+
+def test_a_board_that_has_not_moved_is_filmed_until_the_answer(monkeypatch):
+    assert _film(monkeypatch, lambda _n: _STILL, answered_at=12) == (12, False)
+
+
+def test_a_board_that_moved_is_filmed_past_the_answer(monkeypatch):
     floor, _ = _floor_and_ceiling()
-    filmed, _ = _run(monkeypatch, model_seconds=0.0)
-    assert filmed == floor + 1, f"filmed {filmed} frames against a {floor}-frame floor"
+    # The second screen shows before the answer, the first comes back after it.
+    filmed, moved = _film(monkeypatch, lambda n: b"b" if 5 < n < 25 else b"a", answered_at=12)
+    assert moved and filmed >= floor
+
+
+def test_the_ask_ends_the_film_only_with_an_answer(monkeypatch):
+    for error in (None, RuntimeError("no answer")):
+        solver = PageSolver(config=PageSolverConfig())
+        seen = {}
+
+        def burst(_element, answered, seen=seen):
+            deadline = time.monotonic() + 1.0
+            while not answered() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            seen["answered"] = answered()
+            return [], ["one"], False, 0.0, False
+
+        def ask(*_a, error=error, **_kw):
+            if error:
+                raise error
+            return [], []
+
+        monkeypatch.setattr(solver, "_burst", burst)
+        monkeypatch.setattr(solver, "_get_solution", ask)
+        try:
+            solver._speculate(object(), "shot.png", "unknown", None, False)
+        except RuntimeError as exc:
+            assert exc is error
+        assert seen["answered"] is (error is None)
 
 
 def test_the_wait_for_the_model_is_named(monkeypatch):
