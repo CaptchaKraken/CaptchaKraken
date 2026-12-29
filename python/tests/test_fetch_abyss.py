@@ -88,7 +88,8 @@ def test_the_list_says_v3_is_hosted_and_needs_a_licence_here(monkeypatch, capsys
     assert v3["needs_licence"] and v3["download_gb"] is None
     selfhost._print_choices(found)
     line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Abyss-V3"))
-    assert line == "Abyss-V3: our most accurate model, " + selfhost.LICENSED_TERMS
+    assert line == ("Abyss-V3: our most accurate model, on the hosted API for every account; "
+                    "running it here needs an Abyss Licence")
 
 
 def test_a_hub_that_does_not_answer_is_said_plainly(tmp_path, monkeypatch):

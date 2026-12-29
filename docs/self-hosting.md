@@ -248,7 +248,7 @@ says whether your machine can run it.
 
 For several solves at once there is a vLLM build, as a Docker package. It needs
 Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory
-free. Sign in with `hf auth login` (`pipx install huggingface_hub`), then:
+free. Sign in with `hf auth login` (`pipx install huggingface_hub==1.30.0`), then:
 
 ```bash
 hf download CaptchaKraken/Abyss-V3 abyss-v3.tar --local-dir .
