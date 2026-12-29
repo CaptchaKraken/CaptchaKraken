@@ -16,7 +16,7 @@ from captchakraken.page_solver import PageSolver, PageSolverConfig
 from captchakraken.verdicts import TIMELINE_JS, VerdictLog, motion_from_timeline
 
 HC_DEAL = "https://api.hcaptcha.com/getcaptcha/7fcac73c-0096-446a-9c58-c080553a6fa8?s=1"
-HC_BOARD = "https://imgs3.hcaptcha.com/tip/310c65b96dbc0a2f92ed212cc49e88ade109b81f71ca21795dc0ae47f048e367"
+HC_BOARD = "https://imgs3.hcaptcha.com/tip/310c65b96dbc0a2f92ed212cc49e88ade109b81f71ca21795dc0ae47f048e367.jpeg"
 GT_LOAD = "https://gcaptcha4.geetest.com/load?captcha_id=x&callback=geetest_1"
 
 
@@ -103,8 +103,8 @@ def _siara(board):
     return Response(SIARA_DEAL, "application/json; charset=utf-8", body, "xhr")
 
 
-def test_a_png_board_is_still_and_a_gif_says_nothing():
-    for content_type, moves in (("image/png", False), ("image/gif", None)):
+def test_a_png_board_is_still_and_a_gif_or_a_webp_says_nothing():
+    for content_type, moves in (("image/png", False), ("image/gif", None), ("image/webp", None)):
         page = Page()
         log = VerdictLog(page)
         page.send(_hc_deal(), Response(HC_BOARD, content_type))
@@ -159,6 +159,15 @@ def test_the_listener_falls_back_to_each_frame_s_timeline():
     page.frames = [Frame(("xmlhttprequest", "https://embed.mycybersiara.com/api/GenerateCaptcha/Captcha"),
                          ("img", "https://embed.mycybersiara.com/CyberSiara/SiaraShield.6393.gif"))]
     assert VerdictLog(page).board_motion(Vendor.CYBERSIARA) is True
+
+
+@pytest.mark.parametrize("file, moves", [
+    ("b.jpeg", False), ("b.png?x=1", False), ("b.gif", None), ("b.webp", None), ("b", None),
+])
+def test_a_picture_that_may_move_is_not_called_a_still(file, moves):
+    page = Page()
+    page.frames = [Frame(("xmlhttprequest", HC_DEAL), ("img", f"https://imgs3.hcaptcha.com/tip/a/{file}"))]
+    assert VerdictLog(page).board_motion(Vendor.HCAPTCHA) is moves
 
 
 def test_what_the_network_said_wins_over_the_timeline():

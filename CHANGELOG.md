@@ -15,6 +15,8 @@ semantic versioning; v2 is a major, **breaking** release.
   The check that asks the page how its board was dealt was sent as text and never
   run, so such a board was filmed for four seconds first. The pixel-ratio check
   of the touch driver had the same mistake.
+- **Only a JPEG or a PNG is taken for a still board.** An animated GIF or WebP
+  could be, and would then not have been filmed.
 - **Prosopo and Yandex are read and sent again.** Prosopo renamed its page
   elements and names its Next button by label only. Yandex's puzzle frame covers
   the whole page, so the picture of it was mostly empty; the card inside it is

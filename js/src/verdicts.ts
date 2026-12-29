@@ -138,11 +138,9 @@ const GEETEST_MOVING = new Set(['svg_icon', 'svg_seed']);
 const GEETEST_STILL = new Set(['slide', 'icon', 'nine', 'match', 'winlinze']);
 
 const mediaMoves = (contentType: string): boolean | null => {
-  // A GIF may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
+  // A GIF or a WebP may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
   const type = contentType.split(';', 1)[0].trim().toLowerCase();
-  if (type === 'image/gif') return null;
-  const kind = type.split('/', 1)[0];
-  return kind === 'video' ? true : kind === 'image' ? false : null;
+  return type.startsWith('video/') ? true : type === 'image/jpeg' || type === 'image/png' ? false : null;
 };
 
 // GenerateCaptcha names the board's file in HtmlFormate; every one measured (4 deals) was a GIF that moved.
@@ -190,8 +188,10 @@ export interface Timeline { full?: boolean; entries?: [string, string][] }
 
 interface TimelineBoard { deal: string; board: string; read: (initiator: string, url: string) => boolean | null }
 
-const hcaptchaTipMoves = (initiator: string): boolean | null =>
-  ['video', 'audio', 'source'].includes(initiator) ? true : initiator === 'img' ? false : null;
+// An img may be a GIF or a WebP that moves: only a file that cannot is a still, and the film decides the rest.
+const hcaptchaTipMoves = (initiator: string, url: string): boolean | null =>
+  ['video', 'audio', 'source'].includes(initiator) ? true
+    : initiator === 'img' && /\.(jpe?g|png)$/i.test(url.split('?', 1)[0]) ? false : null;
 
 const geetestPathMoves = (_initiator: string, url: string): boolean | null => {
   const kind = url.split('captcha_v4/policy/').slice(-1)[0].split('/')[1];

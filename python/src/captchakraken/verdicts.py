@@ -152,11 +152,9 @@ _GEETEST_STILL = frozenset({"slide", "icon", "nine", "match", "winlinze"})
 
 
 def _media_moves(content_type: str, _body: str) -> Optional[bool]:
-    # A GIF may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
+    # A GIF or a WebP may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
     kind = content_type.split(";", 1)[0].strip().lower()
-    if kind == "image/gif":
-        return None
-    return {"video": True, "image": False}.get(kind.split("/", 1)[0])
+    return True if kind.startswith("video/") else False if kind in ("image/jpeg", "image/png") else None
 
 
 def _cybersiara_board_moves(_content_type: str, body: str) -> Optional[bool]:
@@ -202,8 +200,12 @@ TIMELINE_JS = """() => {
 }"""
 
 
-def _hcaptcha_tip_moves(initiator: str, _url: str) -> Optional[bool]:
-    return True if initiator in ("video", "audio", "source") else False if initiator == "img" else None
+def _hcaptcha_tip_moves(initiator: str, url: str) -> Optional[bool]:
+    if initiator in ("video", "audio", "source"):
+        return True
+    # An img may be a GIF or a WebP that moves: only a file that cannot is a still, and the film decides the rest.
+    still = initiator == "img" and url.lower().split("?", 1)[0].endswith((".jpg", ".jpeg", ".png"))
+    return False if still else None
 
 
 def _geetest_path_moves(_initiator: str, url: str) -> Optional[bool]:
