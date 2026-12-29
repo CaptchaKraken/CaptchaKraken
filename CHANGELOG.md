@@ -15,6 +15,9 @@ semantic versioning; v2 is a major, **breaking** release.
   The check that asks the page how its board was dealt was sent as text and never
   run, so such a board was filmed for four seconds first. The pixel-ratio check
   of the touch driver had the same mistake.
+- **A refused DingXiang answer is no longer reported as solved.** DingXiang takes
+  its card away for a moment before it asks a second puzzle, and the empty page
+  was read as a solve. Its server's own answer is read now.
 - **Only a JPEG or a PNG is taken for a still board.** An animated GIF or WebP
   could be, and would then not have been filmed.
 - **Prosopo and Yandex are read and sent again.** Prosopo renamed its page
