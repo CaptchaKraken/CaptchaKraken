@@ -164,15 +164,15 @@ def test_a_cold_server_is_started_by_a_pointer_solve(home, monkeypatch):
 
 
 def test_the_terminal_menu_is_not_entered_without_a_terminal(home, monkeypatch, capsys):
-    monkeypatch.setattr(selfhost, "detect_gpus", lambda: [SMALL])
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(selfhost, "detect_devices", lambda: [SMALL])
+    monkeypatch.setattr(sys, "platform", "linux"), monkeypatch.setattr("platform.machine", lambda: "x86_64")
     assert selfhost.fetch() == 2
     assert "--yes" in capsys.readouterr().err
 
 
 def test_no_gpu_points_at_the_hosted_api(home, monkeypatch, capsys):
-    monkeypatch.setattr(selfhost, "detect_gpus", lambda: [])
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(selfhost, "detect_devices", lambda: [])
+    monkeypatch.setattr(sys, "platform", "linux"), monkeypatch.setattr("platform.machine", lambda: "x86_64")
     assert selfhost.fetch(yes=True) == 1
     assert "hosted" in capsys.readouterr().err.lower()
 

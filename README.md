@@ -149,7 +149,7 @@ openclaw mcp add captchakraken --command npx --arg -y --arg captchakraken-mcp@0.
 Add `--no-probe` if an OpenClaw gateway is already running. Or run the same solve from a shell, where `--url-contains` picks the tab when several are open:
 
 ```bash
-npx -y -p captchakraken@5.4.1 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
+npx -y -p captchakraken@5.5.0 -p playwright-core@1.66.0 captchakraken attach --cdp http://127.0.0.1:9222 --url-contains login
 ```
 
 The [skill](./skills/captchakraken/SKILL.md) has the setup for each agent; install it with `openclaw skills install ./skills/captchakraken` from a clone, or `hermes skills install CaptchaKraken/CaptchaKraken/skills/captchakraken`. In code, `solveOverCdp(cdpUrl)` (TypeScript, with `npm install playwright-core`) and `solve_over_cdp(cdp_url)` (Python, with `pip install "captchakraken[attach]"`) do the same.

@@ -162,7 +162,7 @@ function describeSolve(answer: AttachAnswer): ToolResult {
 export function createServer(baseUrl: string, clientName: string, solves: Solves = new Solves()): McpServer {
   const api = new ControlPlane(baseUrl);
   const server = new McpServer(
-    { name: 'captchakraken', version: '0.2.0' },
+    { name: 'captchakraken', version: '0.2.1' },
     {
       instructions:
         'CaptchaKraken solves captchas in a browser you are already driving. Use sign_in once to ' +

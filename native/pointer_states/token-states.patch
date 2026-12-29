@@ -1,0 +1,14 @@
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -3681,6 +3681,11 @@
+ ggml_cgraph * llama_model::build_graph(const llm_graph_params & params) const {
+     std::unique_ptr<llm_graph_context> llm = build_arch_graph(params);
+ 
++    // llama_context reads n_embd_out values per token, and some models' states are narrower: pad them, or it reads past the end
++    if (ggml_tensor * t = llm->res->t_embd; params.cparams.embeddings && t && t->ne[0] < (int64_t) hparams.n_embd_out()) {
++        llm->res->t_embd = ggml_pad(llm->ctx0, t, hparams.n_embd_out() - t->ne[0], 0, 0, 0);
++    }
++
+     // add on pooling layer
+     llm->build_pooling(cls, cls_b, cls_out, cls_out_b, cls_norm);
+ 

@@ -178,6 +178,19 @@
       },
       "note": "Midnight V2 4B at bf16. The full-precision alternative to the default Q4 checkpoint."
     },
+    "CaptchaKraken/Abyss-V3": {
+      "availability": "licensed",
+      "prompt_version": "4",
+      "kind": "merged",
+      "base_model": "CaptchaKraken/Abyss-V3",
+      "lora_revision": "main",
+      "lora_name": "captcha-pointer",
+      "pixel_budget": {
+        "min": 4096,
+        "max": 518400
+      },
+      "note": "Abyss V3, the model behind the hosted API. `fetch abyss` installs it for Abyss Licence holders from a package in its gated repo."
+    },
     "CaptchaKraken/AbyssV2-q4": {
       "availability": "licensed",
       "prompt_version": "4",

@@ -12,6 +12,7 @@ npx and pipx both evict theirs, and a server must not break when they do.
 import getpass
 import json
 import os
+import platform
 import secrets
 import shutil
 import socket
@@ -29,6 +30,8 @@ from .updater import PLANS_URL
 
 ALWAYS_ON = "always"
 FIRST_SOLVE = "first-solve"
+STARTUP = {ALWAYS_ON: "starts with this machine and restarts if it crashes",
+           FIRST_SOLVE: "starts now and after a reboot on the first solve, then stays loaded"}
 
 # The serving stack on disk, measured: torch and vLLM with their CUDA libraries.
 RUNTIME_GB = 8.0
@@ -47,10 +50,15 @@ TORCH_CPU = ("torch==2.13.0", "torchvision==0.28.0")
 TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
 # pointer_states (native/pointer_states): llama.cpp's language model and vision encoder returning every
 # token's hidden state, one static binary built per llama.cpp release.
-POINTER_STATES_RELEASE = "b12819"
+POINTER_STATES_RELEASE = "v1.2.0"
 POINTER_STATES_URL = ("https://github.com/CaptchaKraken/CaptchaKraken/releases/download/"
-                      f"pointer-states-{POINTER_STATES_RELEASE}/pointer_states-linux-x86_64")
-POINTER_STATES_SHA256 = "70fd71385e92f567daadaaf1827beb30e2f08419c5b454acfb68bbf55e5133b9"
+                      f"pointer-states-{POINTER_STATES_RELEASE}/")
+# The asset for each system and its sha256.
+POINTER_STATES = {
+    ("linux", "x86_64"): ("pointer_states-linux-x86_64", "UNPUBLISHED"),
+    ("darwin", "arm64"): ("pointer_states-macos-arm64", "UNPUBLISHED"),
+}
+SYSTEMS = "Linux (x86_64) and Macs with Apple silicon"
 # The files of a full-precision repo the GGUF builds leave out: what turns a board into token ids.
 PROCESSOR_FILES = ("tokenizer.json", "tokenizer_config.json", "processor_config.json", "chat_template.jinja",
                    "config.json", "preprocessor_config.json", "video_preprocessor_config.json")
@@ -79,6 +87,10 @@ class Model:
     gguf: str = ""
     gguf_quant: str = "Q4_K_M"
     processor_repo: str = ""
+    # The folder of a gated repo that holds a package: a training on top of public weights, with the code that
+    # reads its answers. Its package.json names those weights, so nothing here has to.
+    package: str = ""
+    min_ram_gb: int = 0
 
     @property
     def licensed(self) -> bool:
@@ -89,6 +101,10 @@ class Model:
         return wanted.lower() in {n.lower() for n in (self.repo, self.repo.split("/")[-1], *self.aliases)}
 
 
+ABYSS_V3 = "CaptchaKraken/Abyss-V3"
+# A package's experts fit beside the rest on a card this big; on a smaller one they stay in RAM.
+WHOLE_PACKAGE_MIB = 40_000
+
 # Sunlight is absent on purpose: its published heads predate this client's layout and refuse to load.
 MODELS = (
     Model("CaptchaKraken/MidnightV2-4B-q4", "Midnight V2 4B Q4", "the default: best balance of speed and accuracy",
@@ -97,6 +113,8 @@ MODELS = (
           gguf="CaptchaKraken/TwilightV2-2B-GGUF"),
     Model("CaptchaKraken/MidnightV2-4B", "Midnight V2 4B", "the same model at full precision", 9.1, 16,
           gguf="CaptchaKraken/MidnightV2-4B-GGUF", gguf_quant="BF16"),
+    Model(ABYSS_V3, "Abyss V3", "our most accurate model", 37.7, 8, aliases=("abyss",), package="llamacpp",
+          min_ram_gb=32),
     # Unlisted: the Abyss Licence covers V3 now, so only accounts that already have access to V2 can fetch it.
     Model("CaptchaKraken/AbyssV2-q4", "Abyss V2 Q4", "the previous Abyss", 3.8, 8, listed=False),
     Model("CaptchaKraken/AbyssV2", "Abyss V2", "the previous Abyss at full precision", 9.1, 16, listed=False),
@@ -108,20 +126,8 @@ MODELS = (
 
 
 HOSTED_API = "https://api.captchakraken.com"
-# Abyss V3 is a Docker package with its own start script, not a checkpoint this module can serve.
-ABYSS_V3 = "CaptchaKraken/Abyss-V3"
-ABYSS_V3_NAMES = {"abyss", "abyss-v3", ABYSS_V3.lower()}
-ABYSS_V3_STEPS = f"""Abyss V3 comes as its own package, for Abyss Licence holders.
-  1. Buy the licence at {PLANS_URL} and connect your Hugging Face account there.
-  2. Install the Hugging Face command line, sign in as that account, download it and start it:
-       pipx install huggingface_hub
-       hf auth login
-       hf download {ABYSS_V3} --local-dir .
-       tar -xf abyss-v3.tar && cd abyss-v3
-       ./start.sh
-       export VLLM_BASE_URL=http://127.0.0.1:8000/v1
-It needs Linux, Docker, 32 GB of RAM and an NVIDIA RTX 50 series card with 6 GB of memory free.
-The hosted API ({HOSTED_API}) serves Abyss V3 to every account and needs none of this."""
+HOSTED_HINT = ("The hosted API needs no GPU: "
+               "https://github.com/CaptchaKraken/CaptchaKraken/blob/main/docs/hosted-api.md")
 
 
 def listed_models() -> Tuple[Model, ...]:
@@ -138,6 +144,11 @@ class Gpu(NamedTuple):
     pci: str = ""
 
     @property
+    def nvidia(self) -> bool:
+        """The others come from llama.cpp, which knows no compute capability."""
+        return self.compute > 0
+
+    @property
     def label(self) -> str:
         return f"{self.name} ({self.total_mib / 1024:.0f} GB, {self.free_mib / 1024:.1f} GB free)"
 
@@ -150,12 +161,12 @@ class Choice(NamedTuple):
     model: Model
     gpu: Gpu
     startup: str
-    # "" is the card's own default: vLLM where it has kernels, else llama.cpp.
+    # "" is the default: vLLM where the card has kernels for it and the model has a build, else llama.cpp.
     engine: str = ""
 
     @property
     def runs_on(self) -> str:
-        return self.engine or self.gpu.engine
+        return self.engine or _default_engine(self.model, self.gpu)
 
 
 ENGINES = (VLLM, LLAMACPP)
@@ -165,19 +176,35 @@ class Cancelled(Exception):
     pass
 
 
+def _default_engine(model: Model, gpu: Gpu) -> str:
+    return LLAMACPP if model.package else gpu.engine
+
+
 def _unfit(model: Model, gpu: Gpu, engine: str = "") -> str:
-    """Why `model` cannot run on `gpu` with `engine` (the card's default when empty), or "" when it can."""
-    engine = engine or gpu.engine
+    """Why `model` cannot run on `gpu` with `engine` (the default when empty), or "" when it can."""
+    engine = engine or _default_engine(model, gpu)
+    if engine == VLLM and not gpu.nvidia:
+        return "vLLM needs an NVIDIA GPU on Linux"
     if engine == VLLM and gpu.compute < VLLM_MIN_COMPUTE:
         return f"vLLM runs on compute capability {VLLM_MIN_COMPUTE}+ and the {gpu.name} has {gpu.compute}"
-    if engine == LLAMACPP and not model.gguf:
+    if engine == VLLM and model.package:
+        return "it runs on llama.cpp here; its vLLM build is a Docker package (docs/self-hosting.md)"
+    if engine == LLAMACPP and not (model.gguf or model.package):
         return "it has no llama.cpp build yet" + (
             f", which the {gpu.name} needs: vLLM runs on compute capability {VLLM_MIN_COMPUTE}+ and it has "
-            f"{gpu.compute}" if gpu.engine == LLAMACPP else "")
+            f"{gpu.compute}" if gpu.nvidia and gpu.engine == LLAMACPP else "")
+    if model.min_ram_gb and _ram_gb() < model.min_ram_gb * 0.95:
+        return f"needs {model.min_ram_gb} GB of RAM, this machine has {_ram_gb():.0f} GB"
+    if model.package and sys.platform == "darwin" and gpu.total_mib < WHOLE_PACKAGE_MIB:
+        return f"needs a Mac with {WHOLE_PACKAGE_MIB // 1000} GB of memory for the GPU, this one has {gpu.total_mib / 1024:.0f}"
     # Cards are sold in GB and report a little under it: an "8 GB" 5060 reports 8151 MiB, a 7.96.
     if gpu.total_mib < model.min_vram_gb * 1024 * 0.95:
         return f"needs {model.min_vram_gb} GB of VRAM, the {gpu.name} has {gpu.total_mib / 1024:.0f} GB"
     return ""
+
+
+def _ram_gb() -> float:
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1024 ** 3
 
 
 def _fits(model: Model, gpu: Gpu, engine: str = "") -> bool:
@@ -226,6 +253,36 @@ def detect_gpus(run: Callable = subprocess.run) -> List[Gpu]:
     return gpus
 
 
+def llama_devices(binary: Path, run: Callable = subprocess.run) -> List[dict]:
+    """The GPUs llama.cpp reaches: any vendor's through Vulkan, or a Mac's through Metal."""
+    out = run([str(binary), "--list-devices"], capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        if "libvulkan" in (out.stderr or ""):
+            raise RuntimeError(NO_VULKAN)
+        raise RuntimeError(f"{binary} --list-devices failed: {(out.stderr or '').strip()[-500:]}")
+    lines = [line for line in out.stdout.splitlines() if line.startswith("{")]
+    return json.loads(lines[-1])["gpus"] if lines else []
+
+
+def detect_devices(run: Callable = subprocess.run) -> List[Gpu]:
+    """Every GPU a model can run on: NVIDIA's with nvidia-smi's numbers, then the others llama.cpp reaches."""
+    nvidia = [] if sys.platform == "darwin" else detect_gpus(run)
+    try:
+        seen = llama_devices(fetch_pointer_states(), run)
+    except (RuntimeError, OSError, requests.RequestException) as e:
+        if not nvidia:
+            raise RuntimeError(f"Could not look for GPUs with llama.cpp: {e}") from e
+        print(f"  Only NVIDIA GPUs are listed: {e}", file=sys.stderr)
+        return nvidia
+    known = {g.pci for g in nvidia}
+    others = [d for d in seen if d.get("pci", "").lower() not in known]
+    # A processor's own graphics borrows the machine's RAM and is far slower: only where there is nothing else.
+    others = [d for d in others if not d.get("integrated")] or ([] if nvidia else others)
+    first = max((g.index for g in nvidia), default=-1) + 1
+    return nvidia + [Gpu(first + i, d["name"], d["total_mib"], d["free_mib"], 0.0, d.get("pci", "").lower())
+                     for i, d in enumerate(others)]
+
+
 # ── the terminal menu ────────────────────────────────────────────────────────
 
 class Option(NamedTuple):
@@ -236,8 +293,9 @@ class Option(NamedTuple):
 
 ENGINE_OPTIONS = {
     VLLM: Option("vLLM", "the default: serves several solves at once; about 8 GB of serving stack, "
-                         f"NVIDIA compute capability {VLLM_MIN_COMPUTE}+"),
-    LLAMACPP: Option("llama.cpp", "about 1 GB of serving stack, through Vulkan; one solve at a time"),
+                         f"Linux and NVIDIA compute capability {VLLM_MIN_COMPUTE}+"),
+    LLAMACPP: Option("llama.cpp", "about 1 GB of serving stack, on NVIDIA, AMD, Intel and Apple GPUs; "
+                                  "one solve at a time"),
 }
 
 
@@ -322,18 +380,14 @@ def ask(gpus: Sequence[Gpu], saved: dict) -> Choice:
         Option(f"GPU {g.index}: {g.label}", _busy_note(picked, g), _unfit(picked, g))
         for g in gpus], default_gpu)]
 
-    # Asked only where there is a choice: a card vLLM has no kernels for, or a model with no GGUF, has one engine.
     engines = _engines(picked, gpu)
-    engine = engines[0]
-    if len(engines) > 1:
-        engine = engines[choose("Which engine should serve it?", [ENGINE_OPTIONS[e] for e in engines],
-                                engines.index(saved["engine"]) if saved.get("engine") in engines else 0)]
+    preferred = saved["engine"] if saved.get("engine") in engines else engines[0]
+    engine = ENGINES[choose("Which engine should serve it?", [
+        ENGINE_OPTIONS[e]._replace(disabled=_unfit(picked, gpu, e)) for e in ENGINES], ENGINES.index(preferred))]
 
     modes = [ALWAYS_ON, FIRST_SOLVE]
     startup = modes[choose("When should the server run?", [
-        Option("Always on", "starts with this machine and restarts if it crashes"),
-        Option("Warm start", "starts now and after a reboot on the first solve, then stays loaded"),
-    ], modes.index(saved["startup"]) if saved.get("startup") in modes else 0)]
+        Option("Always on", STARTUP[ALWAYS_ON]), Option("Warm start", STARTUP[FIRST_SOLVE])], modes.index(saved["startup"]) if saved.get("startup") in modes else 0)]
     return Choice(picked, gpu, startup, engine)
 
 
@@ -382,12 +436,13 @@ def _hub(http: Callable, method: str, url: str, token: str):
 
 
 def _licence_steps() -> str:
-    return (f"  The Abyss Licence ({PLANS_URL}) covers Abyss V3: `captchakraken fetch abyss` says how to install it.\n"
+    return (f"  Buy the Abyss Licence at {PLANS_URL} and connect this Hugging Face account there; then run this again.\n"
             f"  Or use the hosted API ({HOSTED_API}), which serves Abyss V3 to every account and needs no weights.")
 
 
 def ensure_access(repo: str, *, interactive: bool, http: Optional[Callable] = None,
-                  read_secret: Callable[[str], str] = getpass.getpass, access: str = "", subfolder: str = "") -> str:
+                  read_secret: Callable[[str], str] = getpass.getpass, access: str = "", subfolder: str = "",
+                  probe: str = "config.json") -> str:
     """The Hugging Face account that will download `repo`, once it is known to be allowed to. A token typed here is saved where huggingface_hub looks, so the download and later updates use it."""
     http = http or _HUB_REQUEST
     token, typed = hub_token(), False
@@ -409,13 +464,13 @@ def ensure_access(repo: str, *, interactive: bool, http: Optional[Callable] = No
         raise RuntimeError(f"Hugging Face answered {who.status_code} when asked who the token belongs to. Try again shortly.")
     user = who.json().get("name") or "this account"
 
-    probe = _hub(http, "HEAD", f"{HUB}/{repo}/resolve/main/{subfolder + '/' if subfolder else ''}config.json", token)
-    if probe.status_code in (401, 403, 404):
+    seen = _hub(http, "HEAD", f"{HUB}/{repo}/resolve/main/{subfolder + '/' if subfolder else ''}{probe}", token)
+    if seen.status_code in (401, 403, 404):
         if access:
             raise RuntimeError(f"Hugging Face account {user} cannot download {repo} yet.\n" + access)
         raise RuntimeError(f"Hugging Face account {user} cannot download {repo}.\n" + _licence_steps())
-    if not 200 <= probe.status_code < 400:
-        raise RuntimeError(f"Hugging Face answered {probe.status_code} for {repo}. Try again shortly.")
+    if not 200 <= seen.status_code < 400:
+        raise RuntimeError(f"Hugging Face answered {seen.status_code} for {repo}. Try again shortly.")
 
     if typed:
         _save_hub_token(token)
@@ -474,13 +529,14 @@ _DOWNLOAD = """
 import os, sys
 from huggingface_hub import snapshot_download
 repo, sub, patterns = sys.argv[1], sys.argv[2], sys.argv[3:]
-path = snapshot_download(repo, allow_patterns=patterns or ([sub + "/*"] if sub else None))
+repo, _, revision = repo.partition("@")
+path = snapshot_download(repo, revision=revision or None, allow_patterns=patterns or ([sub + "/*"] if sub else None))
 print(os.path.join(path, sub) if sub else path)
 """
 
 
 def download(python: Path, repo: str, subfolder: str = "", patterns: Sequence[str] = ()) -> str:
-    """The model directory. Stored as a path so a server never asks the Hub again. Only `subfolder`, or the
+    """The model directory of `repo`, or of `repo@revision`. Stored as a path so a server never asks the Hub again. Only `subfolder`, or the
     files matching `patterns`, are fetched when given."""
     out = subprocess.run([str(python), "-c", _DOWNLOAD, repo, subfolder, *patterns], stdout=subprocess.PIPE,
                          text=True, check=True)
@@ -506,11 +562,12 @@ def fetch_pointer_states(http=requests) -> Path:
     if path.is_file():
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
-    response = http.get(POINTER_STATES_URL, timeout=600)
+    asset, expected = POINTER_STATES[sys.platform, platform.machine()]
+    response = http.get(POINTER_STATES_URL + asset, timeout=600)
     response.raise_for_status()
     digest = hashlib.sha256(response.content).hexdigest()
-    if digest != POINTER_STATES_SHA256:
-        raise RuntimeError(f"{POINTER_STATES_URL} has sha256 {digest}, not the {POINTER_STATES_SHA256} this "
+    if digest != expected:
+        raise RuntimeError(f"{asset} has sha256 {digest}, not the {expected} this "
                            "release pins. Nothing was installed.")
     temporary = path.with_suffix(".tmp")
     temporary.write_bytes(response.content)
@@ -519,22 +576,16 @@ def fetch_pointer_states(http=requests) -> Path:
     return path
 
 
-NO_VULKAN = ("llama.cpp runs the {gpu} through Vulkan, and this machine has no Vulkan loader. "
+NO_VULKAN = ("llama.cpp reaches GPUs through Vulkan, and this machine has no Vulkan loader. "
              "On Debian or Ubuntu: sudo apt install libvulkan1")
 NO_VULKAN_GPU = ("Vulkan does not see the {gpu} (PCI {pci}); it sees {seen}. The NVIDIA driver's Vulkan part "
                  "may be missing: on Ubuntu it is in libnvidia-gl-<driver version>, and `vulkaninfo --summary` "
                  "(apt install vulkan-tools) lists what Vulkan sees.")
 
 
-def check_vulkan(binary: Path, gpu: Gpu, run: Callable = subprocess.run) -> None:
+def check_reachable(binary: Path, gpu: Gpu, run: Callable = subprocess.run) -> None:
     """That llama.cpp can reach `gpu`, before gigabytes of weights download for it."""
-    out = run([str(binary), "--list-devices"], capture_output=True, text=True, timeout=60)
-    if out.returncode != 0:
-        if "libvulkan" in (out.stderr or ""):
-            raise RuntimeError(NO_VULKAN.format(gpu=gpu.name))
-        raise RuntimeError(f"{binary} --list-devices failed: {(out.stderr or '').strip()[-500:]}")
-    lines = [line for line in out.stdout.splitlines() if line.startswith("{")]
-    seen = json.loads(lines[-1])["gpus"] if lines else []
+    seen = llama_devices(binary, run)
     if not any(d.get("pci", "").lower() == gpu.pci for d in seen):
         raise RuntimeError(NO_VULKAN_GPU.format(gpu=gpu.name, pci=gpu.pci,
                                                 seen=", ".join(d["name"] for d in seen) or "no GPU"))
@@ -610,6 +661,15 @@ def _disk_check(model: Model) -> None:
         raise RuntimeError(f"This needs about {needed:.0f} GB of disk and {where} has {free_gb:.0f} GB free.")
 
 
+def _package_base(python: Path, package: Path, gpu: Gpu) -> dict:
+    """The public weights a package builds on, at the revision it was tested with, and what its code imports."""
+    wanted = json.loads((package / "package.json").read_text())
+    subprocess.run([str(python), "-m", "pip", "install", "--quiet", *wanted["requires"]], check=True)
+    base = wanted["base"]
+    folder = download(python, f"{base['repo']}@{base['revision']}", patterns=base["files"])
+    return {"base_path": str(Path(folder) / base["files"][0]), "experts_in_ram": gpu.total_mib < WHOLE_PACKAGE_MIB}
+
+
 def install(choice: Choice, saved: dict) -> dict:
     _disk_check(choice.model)
     server_manager.stop()
@@ -620,7 +680,7 @@ def install(choice: Choice, saved: dict) -> dict:
         _step(f"Checking that llama.cpp can reach the {choice.gpu.name}"
               + (" (vLLM has no kernels for it)" if choice.gpu.engine == LLAMACPP else ""))
         binary = fetch_pointer_states()
-        check_vulkan(binary, choice.gpu)
+        check_reachable(binary, choice.gpu)
         llama = {"pointer_states": str(binary), "quant": choice.model.gguf_quant}
     # The two engines need different torch builds of one version, and pip calls either one installed already.
     if (saved.get("engine") or VLLM) != engine:
@@ -631,7 +691,10 @@ def install(choice: Choice, saved: dict) -> dict:
     install_client(python, "[serve]" if engine == VLLM else "[serve-llamacpp]")
 
     _step(f"Downloading {choice.model.title}")
-    if engine == LLAMACPP:
+    if choice.model.package:
+        model_path = download(python, choice.model.repo, choice.model.package)
+        llama.update(_package_base(python, Path(model_path), choice.gpu))
+    elif engine == LLAMACPP:
         model_path = download(python, choice.model.gguf, patterns=gguf_patterns(choice.model))
         llama["processor_path"] = download(python, choice.model.processor_repo or choice.model.repo,
                                            choice.model.subfolder, PROCESSOR_FILES)
@@ -673,8 +736,7 @@ def _summary(values: dict) -> None:
 
 def _no_model_fits(gpus: Sequence[Gpu]) -> str:
     return ("No model runs on " + ", ".join(g.name for g in gpus) + ": "
-            + "; ".join(sorted({_unfit(m, g) for m in listed_models() for g in gpus})) + ".\n"
-            "The hosted API needs no GPU: https://github.com/CaptchaKraken/CaptchaKraken/blob/main/docs/hosted-api.md")
+            + "; ".join(sorted({_unfit(m, g) for m in listed_models() for g in gpus})) + ".\n" + HOSTED_HINT)
 
 
 def _from_flags(gpus: Sequence[Gpu], saved: dict, model: Optional[str], gpu: Optional[int],
@@ -715,20 +777,54 @@ def _runs_here_hint(gpus: Sequence[Gpu]) -> str:
     return f" These run here: --model {', '.join(here)}" if here else ""
 
 
-NO_GPU = ("No NVIDIA GPU was found, and self-hosting needs one on Linux.\n"
-          "The hosted API needs no GPU: https://github.com/CaptchaKraken/CaptchaKraken/blob/main/docs/hosted-api.md")
+def choices(gpus: Sequence[Gpu], saved: dict) -> dict:
+    """Everything the menu offers, as data: what an AI agent or a script reads before it runs `fetch --yes`."""
+    def options(m: Model) -> List[dict]:
+        return [{"gpu": g.index, "engine": e, "runs": not why, **({"why_not": why} if why else {})}
+                for g in gpus for e in ENGINES for why in [_unfit(m, g, e)]]
+    try:
+        best = _from_flags(gpus, saved, None, None, None)
+        name = best.model.repo.split("/")[-1]
+        recommended = {"model": name, "gpu": best.gpu.index, "engine": best.runs_on, "startup": best.startup,
+                       "command": f"captchakraken fetch --yes --model {name} --gpu {best.gpu.index} "
+                                  f"--engine {best.runs_on} --startup {best.startup}"}
+    except RuntimeError as e:
+        recommended = {"none": str(e)}
+    return {
+        "gpus": [{"gpu": g.index, "name": g.name, "total_gb": round(g.total_mib / 1024, 1),
+                  "free_gb": round(g.free_mib / 1024, 1)} for g in gpus],
+        "engines": {e: ENGINE_OPTIONS[e].detail for e in ENGINES},
+        "startup": STARTUP,
+        "models": [{"model": m.repo.split("/")[-1], "title": m.title, "about": m.blurb, "download_gb": m.download_gb,
+                    "needs_licence": m.licensed, "options": options(m)} for m in listed_models()],
+        "installed": {k: saved[k] for k in ("model", "gpu", "engine", "startup") if k in saved},
+        "recommended": recommended,
+    }
+
+
+def _print_choices(found: dict) -> None:
+    for g in found["gpus"]:
+        print(f"GPU {g['gpu']}: {g['name']} ({g['total_gb']} GB, {g['free_gb']} GB free)")
+    for m in found["models"]:
+        print(f"\n{m['model']}: {m['about']}, {m['download_gb']} GB download"
+              + (", needs an Abyss Licence" if m["needs_licence"] else ""))
+        for o in m["options"]:
+            print(f"  --gpu {o['gpu']} --engine {o['engine']}" + ("" if o["runs"] else f"   no: {o['why_not']}"))
+    print("\nRecommended:\n  " + (found["recommended"].get("command") or found["recommended"]["none"]))
+
+
+NO_GPU = "No GPU was found that can run a model.\n" + HOSTED_HINT
 
 
 def fetch(*, yes: bool = False, model: Optional[str] = None, gpu: Optional[int] = None,
-          startup: Optional[str] = None, engine: Optional[str] = None) -> int:
-    if model and model.lower() in ABYSS_V3_NAMES:
-        print(ABYSS_V3_STEPS, file=sys.stderr)
-        return 1
-    if sys.platform != "linux":
-        print(NO_GPU, file=sys.stderr)
+          startup: Optional[str] = None, engine: Optional[str] = None, listing: str = "") -> int:
+    """`listing` is "" to install, or "text" or "json" to print the choices and change nothing."""
+    if (sys.platform, platform.machine()) not in POINTER_STATES:
+        print(f"Self-hosting runs on {SYSTEMS}, not on {platform.system()} {platform.machine()}.\n{HOSTED_HINT}",
+              file=sys.stderr)
         return 1
     try:
-        gpus = detect_gpus()
+        gpus = detect_devices()
     except RuntimeError as e:
         print(f"\033[1;31m✗\033[0m {e}", file=sys.stderr)
         return 1
@@ -736,10 +832,17 @@ def fetch(*, yes: bool = False, model: Optional[str] = None, gpu: Optional[int] 
         print(NO_GPU, file=sys.stderr)
         return 1
     saved = config.selfhost()
+    if listing:
+        found = choices(gpus, saved)
+        if listing == "json":
+            print(json.dumps(found, indent=2))
+        else:
+            _print_choices(found)
+        return 0
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     if not yes and not interactive:
-        print("`captchakraken fetch` asks its questions in a terminal. Without one, pass --yes, "
-              "plus --model, --gpu, --engine and --startup to choose other than the defaults.", file=sys.stderr)
+        print("`captchakraken fetch` asks its questions in a terminal. Without one, `captchakraken fetch "
+              "--list --json` prints the choices, and --yes with --model, --gpu, --engine and --startup makes them.", file=sys.stderr)
         return 2
     try:
         if yes:
@@ -750,7 +853,8 @@ def fetch(*, yes: bool = False, model: Optional[str] = None, gpu: Optional[int] 
         if choice.model.licensed:
             # A sign-in, not a choice: asked for whenever there is a terminal, --yes or not.
             ensure_access(choice.model.repo, interactive=interactive, access=choice.model.access,
-                          subfolder=choice.model.subfolder)
+                          subfolder=choice.model.subfolder or choice.model.package,
+                          probe="package.json" if choice.model.package else "config.json")
         values = install(choice, saved)
     except Cancelled:
         print("Cancelled. Nothing was changed.")

@@ -20,7 +20,7 @@ if (!engine()) {
 }
 const found = engine();
 if (!found) {
-  console.error('[captchakraken] The Python engine is not installed. This needs Python 3.10 or newer.');
+  console.error('[captchakraken] The Python engine is not installed. This needs Python 3.11 or newer.');
   process.exit(1);
 }
 // `attach` drives a browser, which is the TypeScript driver's job; every other command is the engine's.

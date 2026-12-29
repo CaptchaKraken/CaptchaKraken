@@ -252,7 +252,9 @@ def llamacpp_args() -> List[str]:
     return ["--processor", str(active.get("processor_path", "")),
             "--pointer-states", os.getenv("CAPTCHA_POINTER_STATES") or str(active.get("pointer_states", "")),
             "--quant", str(active.get("quant") or "Q4_K_M"),
-            *(["--device", str(active["gpu_pci"])] if active.get("gpu_pci") else [])]
+            *(["--device", str(active["gpu_pci"])] if active.get("gpu_pci") else []),
+            *(["--base", str(active["base_path"])] if active.get("base_path") else []),
+            *(["--experts-in-ram"] if active.get("experts_in_ram") else [])]
 
 
 def serve_model() -> str:

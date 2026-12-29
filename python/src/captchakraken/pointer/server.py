@@ -23,6 +23,7 @@ import base64
 import io
 import json
 import os
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict
@@ -137,11 +138,18 @@ def main():
     ap.add_argument("--pointer-states", default=None, help="llamacpp: the pointer_states binary")
     ap.add_argument("--quant", default="Q4_K_M", help="llamacpp: which GGUF in --model to load")
     ap.add_argument("--device", default="", help="llamacpp: the GPU's PCI address, as 0000:01:00.0")
+    ap.add_argument("--base", default=None, help="llamacpp: the weights a model package in --model builds on")
+    ap.add_argument("--experts-in-ram", action="store_true", help="llamacpp: keep a package's experts off the GPU")
     ap.add_argument("--gpu-memory-utilization", type=float, default=0.45)
     ap.add_argument("--max-cudagraph-capture-size", type=int, default=None,
                     help="largest batch vLLM compiles a graph for; each one holds GPU memory (small cards need this)")
     a = ap.parse_args()
-    if a.engine == "llamacpp":
+    if a.base:
+        # A package brings the code that reads its own answers.
+        sys.path.insert(0, a.model)
+        from abyss_package import Service
+        svc = Service(a.model, a.base, a.pointer_states, device=a.device, experts_in_ram=a.experts_in_ram)
+    elif a.engine == "llamacpp":
         from .llamacpp_engine import LlamaCppPointerService
         svc = LlamaCppPointerService(a.model, a.pointer_states, quant=a.quant, processor=a.processor, device=a.device)
     else:

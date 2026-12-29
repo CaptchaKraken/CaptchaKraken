@@ -30,7 +30,6 @@ from . import layout as L
 from .service import PointerService
 
 HEADS_FILE = "pointer_heads.safetensors"
-MARKER = "<__media__>"
 _PIXELS = {"min_pixels": 64 * 64, "max_pixels": L.MAX_PIXELS}
 # A video's pixel budget covers all its frames, so the still's cap would shrink every one.
 _VIDEO_SIZE = {"shortest_edge": 64 * 64, "longest_edge": L.MAX_PIXELS * CV.MAX_FRAMES}
@@ -65,36 +64,43 @@ class LlamaCppPointerService(PointerService):
     def __init__(self, folder: Union[str, Path], binary: Union[str, Path], quant: str = "Q4_K_M",
                  gpu: bool = True, threads: int = 4, processor: Optional[Union[str, Path]] = None,
                  device: str = ""):
-        import torch
         from safetensors.torch import load_file
+
+        folder = Path(folder)
+        self._load(processor or folder, _one(folder, f"*-{quant}.gguf"))
+        state = {k.removeprefix("pointer_heads."): v for k, v in load_file(str(folder / HEADS_FILE)).items()}
+        self.heads = self._hd.Heads(self.lm_weight.shape[1]).float()
+        self.heads.load_state_dict(state)
+        self.heads.eval()
+        self._run([str(binary), str(self.model_file), str(_one(folder, "mmproj-*.gguf")), "--threads", str(threads)] + (
+            ["--cpu"] if not gpu else ["--device", device] if device else []))
+
+    def _load(self, processor: Union[str, Path], model_file: Path, **options) -> None:
+        """The processor, the ids it writes, and the output matrix the text head reads."""
+        import torch
         from transformers import AutoProcessor
 
         from . import heads as Hd
 
-        folder = Path(folder)
-        self.model_file = _one(folder, f"*-{quant}.gguf")
-        mmproj = _one(folder, "mmproj-*.gguf")
-        self.processor = AutoProcessor.from_pretrained(str(processor or folder), **_PIXELS)
+        self._torch, self._hd = torch, Hd
+        self.model_file = model_file
+        self.processor = AutoProcessor.from_pretrained(str(processor), **_PIXELS, **options)
         tok = self.processor.tokenizer
         self.stop_id = tok.convert_tokens_to_ids("<|im_end|>")
         self.token_ids = Hd.token_ids(tok)
         self._special = {k: tok.convert_tokens_to_ids(k) for k in ("<|vision_start|>", "<|vision_end|>")}
         self.lm_weight = lm_head(self.model_file).float()
-        state = {k.removeprefix("pointer_heads."): v for k, v in load_file(str(folder / HEADS_FILE)).items()}
-        self.heads = Hd.Heads(self.lm_weight.shape[1]).float()
-        self.heads.load_state_dict(state)
-        self.heads.eval()
-        self._torch, self._hd = torch, Hd
+
+    def _run(self, command: List[str]) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="pointer-llama-")
         self._lock = threading.Lock()
-        self._cmd = [str(binary), str(self.model_file), str(mmproj), "--threads", str(threads)] + (
-            ["--cpu"] if not gpu else ["--device", device] if device else [])
+        self._cmd = command
         self._start()
 
     def _start(self) -> None:
         self._proc = subprocess.Popen(self._cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         ready = self._reply()
-        if ready.get("n_embd") != self.lm_weight.shape[1] or ready.get("marker") != MARKER:
+        if ready.get("n_embd") != self.lm_weight.shape[1]:
             raise RuntimeError(f"pointer_states started as {ready}, expected n_embd {self.lm_weight.shape[1]}")
 
     def _ask(self, req: Dict) -> Dict:
@@ -150,26 +156,25 @@ class LlamaCppPointerService(PointerService):
                            return_tensors="np")
         return x["input_ids"][0].tolist(), [(np.asarray(i.convert("RGB")), False) for i in images]
 
-    def _prompt(self, ids: Sequence[int], n_media: int) -> str:
-        """`ids` as text, each vision span a media marker: llama.cpp writes the span's tokens itself.
-        A video's span is a frame pair, two frames that llama.cpp merges back into one."""
+    def _parts(self, ids: Sequence[int], media: Sequence[Dict]) -> List[Dict]:
+        """`ids` cut at its vision spans: the text as token ids, and each span the picture behind it, which
+        llama.cpp writes the span's tokens for. A video's span is a frame pair, merged back into one."""
         pads = {self.token_ids[L.IMAGE_PAD]: 1, self.token_ids[L.VIDEO_PAD]: 2}
         start, end = self._special["<|vision_start|>"], self._special["<|vision_end|>"]
-        parts, text, i = [], [], 0
+        parts, text, used, i = [], [], 0, 0
         while i < len(ids):
             if ids[i] == start and i + 1 < len(ids) and ids[i + 1] in pads:
-                j = ids.index(end, i)
-                parts += [self.processor.tokenizer.decode(text, skip_special_tokens=False)] if text else []
-                parts.append(MARKER * pads[ids[i + 1]])
-                text, i = [], j + 1
+                n = pads[ids[i + 1]]
+                parts += [{"ids": text}] if text else []
+                parts.append({"media": list(media[used:used + n])})
+                text, used, i = [], used + n, ids.index(end, i) + 1
             else:
                 text.append(ids[i])
                 i += 1
-        parts += [self.processor.tokenizer.decode(text, skip_special_tokens=False)] if text else []
-        prompt = "".join(parts)
-        if prompt.count(MARKER) != n_media:
-            raise ValueError(f"the prompt has {prompt.count(MARKER)} vision slots for {n_media} pictures")
-        return prompt
+        parts += [{"ids": text}] if text else []
+        if used != len(media):
+            raise ValueError(f"the prompt has {used} vision slots for {len(media)} pictures")
+        return parts
 
     def states(self, request: Dict):
         """(token ids, final hidden states [n_tokens, d]) for one prepared request."""
@@ -180,15 +185,18 @@ class LlamaCppPointerService(PointerService):
             f.write_bytes(np.ascontiguousarray(px, dtype=np.uint8).tobytes())
             files.append({"rgb": str(f), "w": int(px.shape[1]), "h": int(px.shape[0]), "video": video})
         out = Path(self._tmp.name) / "states.f32"
-        req = {"prompt": self._prompt(ids, len(media)), "media": files, "out": str(out)}
+        req = {"parts": self._parts(ids, files), "out": str(out)}
         with self._lock:
             reply = self._ask(req)
             h = np.fromfile(out, dtype=np.float32).reshape(-1, reply["n_embd"])
         pad = self.token_ids[L.VIDEO_PAD if media and media[0][1] else L.IMAGE_PAD]
         seen = [t for c in reply["chunks"] for t in (c["text"] if "text" in c else [pad] * c["media"])]
         if seen != ids:
+            at = next((i for i, (a, b) in enumerate(zip(seen, ids)) if a != b), min(len(seen), len(ids)))
+            tokens = self.processor.tokenizer.convert_ids_to_tokens
             raise RuntimeError("llama.cpp tokenized the prompt differently from the model's processor "
-                               f"({len(seen)} tokens against {len(ids)}); the heads would read the wrong states")
+                               f"({len(seen)} tokens against {len(ids)}, from token {at}: {tokens(seen[at:at + 4])} "
+                               f"against {tokens(ids[at:at + 4])}); the heads would read the wrong states")
         return ids, h
 
     def vector(self, request: Dict) -> List[float]:

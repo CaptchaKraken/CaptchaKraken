@@ -1,6 +1,6 @@
 {
   "python": {
-    "version": "5.4.1",
+    "version": "5.5.0",
     "exports": [
       "ActionKind",
       "AsyncCaptchaWatcher",
@@ -269,6 +269,7 @@
       "python/src/captchakraken/server_manager.py"
     ],
     "CAPTCHA_KRAKEN_STATE_DIR": [
+      "js/scripts/setup-python.js",
       "js/src/solver.ts",
       "mcp/src/credentials.ts",
       "python/src/captchakraken/config.py"
@@ -387,6 +388,7 @@
     "registered_models": [
       "CaptchaKraken/Abyss",
       "CaptchaKraken/Abyss-27B",
+      "CaptchaKraken/Abyss-V3",
       "CaptchaKraken/Abyss-general",
       "CaptchaKraken/Abyss-grid",
       "CaptchaKraken/Abyss-text",

@@ -1,5 +1,6 @@
-"""`captchakraken fetch abyss` says how to install Abyss V3, which ships as its own package; and anyone the Hub will refuse a licensed model learns why before torch and vLLM download."""
+"""`captchakraken fetch abyss` installs Abyss V3 from its gated package on every GPU; and anyone the Hub will refuse a licensed model learns why before torch and vLLM download."""
 
+import json
 import os
 import stat
 import sys
@@ -51,15 +52,59 @@ def test_abyss_v2_still_installs_by_name_and_is_not_offered():
     assert not [m for m in selfhost.MODELS if m.licensed and m.repo == prompts.latest_model()]
 
 
+MAC = selfhost.Gpu(0, "Apple M5 Ultra", 228_000, 228_000, 0.0)
+OLD = selfhost.Gpu(0, "GTX 1070", 8192, 8000, 6.1, "0000:01:00.0")
+V3 = next(m for m in selfhost.MODELS if m.repo == selfhost.ABYSS_V3)
+
+
 @pytest.mark.parametrize("name", ["abyss", "Abyss-V3", "CaptchaKraken/Abyss-V3"])
-def test_abyss_by_name_says_how_to_install_v3_and_installs_nothing(name, monkeypatch, capsys):
-    monkeypatch.setattr(selfhost, "detect_gpus", lambda: pytest.fail("looked for a GPU"))
-    monkeypatch.setattr(selfhost, "install", lambda *a: pytest.fail("installed something"))
-    assert selfhost.fetch(yes=True, model=name) == 1
-    said = capsys.readouterr().err
-    assert said.index("pipx install huggingface_hub") < said.index("hf download CaptchaKraken/Abyss-V3")
-    assert "hf auth login" in said and "./start.sh" in said
-    assert updater.PLANS_URL in said
+@pytest.mark.parametrize("gpu", [GPU, MAC, OLD], ids=lambda g: g.name)
+def test_abyss_is_v3_on_llamacpp_on_every_card(name, gpu, monkeypatch):
+    monkeypatch.setattr(selfhost, "_ram_gb", lambda: 62.0)
+    choice = selfhost._from_flags([gpu], {}, name, None, None)
+    assert (choice.model, choice.runs_on) == (V3, selfhost.LLAMACPP)
+    with pytest.raises(RuntimeError, match="Docker package|NVIDIA GPU|compute capability"):
+        selfhost._from_flags([gpu], {}, name, None, None, selfhost.VLLM)
+
+
+def test_a_machine_too_small_for_v3_is_told_what_is_missing(monkeypatch):
+    monkeypatch.setattr(selfhost, "_ram_gb", lambda: 15.6)
+    assert "needs 32 GB of RAM, this machine has 16 GB" in selfhost._unfit(V3, GPU)
+    monkeypatch.setattr(selfhost, "_ram_gb", lambda: 31.2)
+    assert not selfhost._unfit(V3, GPU, selfhost.LLAMACPP), "a machine sold with 32 GB reports a little less"
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert "Mac" in selfhost._unfit(V3, MAC._replace(total_mib=24_000))
+
+
+@pytest.mark.parametrize("total_mib, in_ram", [(16_303, True), (48_000, False)])
+def test_v3_installs_its_package_and_the_weights_it_names(tmp_path, monkeypatch, total_mib, in_ram):
+    package, base, ran = tmp_path / "package", tmp_path / "base", []
+    package.mkdir()
+    (package / "package.json").write_text(json.dumps(
+        {"base": {"repo": "a/b", "revision": "abc", "files": ["q4/one.gguf", "q4/two.gguf"]}, "requires": ["some==1"]}))
+
+    def download(python, repo, subfolder="", patterns=()):
+        ran.append((repo, subfolder, list(patterns)))
+        return str(package if repo == V3.repo else base)
+    monkeypatch.setenv("CAPTCHA_KRAKEN_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(selfhost, "download", download)
+    monkeypatch.setattr(selfhost.subprocess, "run", lambda cmd, **k: ran.append(cmd[-1]))
+    for name in ("_disk_check", "check_reachable", "install_client"):
+        monkeypatch.setattr(selfhost, name, lambda *a: None)
+    monkeypatch.setattr(selfhost, "fetch_pointer_states", lambda: Path("/bin/pointer_states"))
+    monkeypatch.setattr(selfhost, "make_venv", lambda where: Path("/env/bin/python"))
+    monkeypatch.setattr(selfhost.server_manager, "stop", lambda: None)
+    monkeypatch.setattr(selfhost.server_manager, "start", lambda **k: {"status": "running"})
+    monkeypatch.setitem(sys.modules, "captchakraken.demo", types.SimpleNamespace(prepare=lambda: None))
+    monkeypatch.setattr("captchakraken.demo", sys.modules["captchakraken.demo"], raising=False)
+    gpu = GPU._replace(total_mib=total_mib, pci="0000:01:00.0")
+    selfhost.install(selfhost.Choice(V3, gpu, selfhost.ALWAYS_ON, selfhost.LLAMACPP), {})
+    assert ran == [(V3.repo, "llamacpp", []), "some==1", ("a/b@abc", "", ["q4/one.gguf", "q4/two.gguf"])]
+    command = selfhost.server_manager.build_serve_command()
+    assert command[command.index("--base") + 1] == str(base / "q4/one.gguf")
+    assert command[command.index("--model") + 1] == str(package)
+    assert ("--experts-in-ram" in command) is in_ram
+    selfhost.config.selfhost.cache_clear()
 
 
 def test_the_cli_takes_the_model_as_a_word(monkeypatch):
@@ -137,8 +182,8 @@ def test_an_unreachable_hub_is_a_plain_error(hub_home, monkeypatch):
 
 
 def test_a_refused_licence_installs_nothing(hub_home, monkeypatch):
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(selfhost, "detect_gpus", lambda: [GPU])
+    monkeypatch.setattr(sys, "platform", "linux"), monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setattr(selfhost, "detect_devices", lambda: [GPU])
     monkeypatch.setattr(selfhost.config, "selfhost", lambda: {})
     monkeypatch.setattr(selfhost, "_HUB_REQUEST", _hub(readable=False))
     monkeypatch.setenv("HF_TOKEN", "hf_good")
@@ -147,8 +192,8 @@ def test_a_refused_licence_installs_nothing(hub_home, monkeypatch):
 
 
 def test_a_free_model_never_asks_the_hub(hub_home, monkeypatch):
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(selfhost, "detect_gpus", lambda: [GPU])
+    monkeypatch.setattr(sys, "platform", "linux"), monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setattr(selfhost, "detect_devices", lambda: [GPU])
     monkeypatch.setattr(selfhost.config, "selfhost", lambda: {})
     monkeypatch.setattr(selfhost, "_HUB_REQUEST", lambda *a, **k: pytest.fail("asked the Hub"))
     monkeypatch.setattr(selfhost, "install", lambda choice, saved: {"model": choice.model.repo})
@@ -179,8 +224,8 @@ def test_the_yidun_model_sends_a_refused_account_to_the_team_not_the_plans_page(
 
 
 def test_a_refused_yidun_account_installs_nothing(hub_home, monkeypatch):
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(selfhost, "detect_gpus", lambda: [GPU])
+    monkeypatch.setattr(sys, "platform", "linux"), monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setattr(selfhost, "detect_devices", lambda: [GPU])
     monkeypatch.setattr(selfhost.config, "selfhost", lambda: {})
     monkeypatch.setattr(selfhost, "_HUB_REQUEST", _hub(readable=False))
     monkeypatch.setenv("HF_TOKEN", "hf_good")
@@ -200,9 +245,10 @@ def test_the_yidun_repo_is_probed_and_downloaded_from_its_q4_folder_only(hub_hom
     fake = tmp_path / "huggingface_hub"
     fake.mkdir()
     (fake / "__init__.py").write_text(
-        "def snapshot_download(repo, allow_patterns=None):\n"
+        "def snapshot_download(repo, revision=None, allow_patterns=None):\n"
         "    print('patterns', allow_patterns)\n"
-        "    return '/snap/' + repo\n")
+        "    return '/snap/' + repo + ('@' + revision if revision else '')\n")
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     assert selfhost.download(Path(sys.executable), YIDUN, "q4") == f"/snap/{YIDUN}/q4"
     assert selfhost.download(Path(sys.executable), "CaptchaKraken/AbyssV2-q4") == "/snap/CaptchaKraken/AbyssV2-q4"
+    assert selfhost.download(Path(sys.executable), "a/b@abc", patterns=["x"]) == "/snap/a/b@abc"
