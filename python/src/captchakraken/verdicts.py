@@ -278,6 +278,9 @@ class VerdictLog:
         self._deals: Dict[Vendor, int] = {}
         #: Requests the page's scripts sent after the driver's answer began, and that nothing has answered yet.
         self._unanswered: List[Any] = []
+        #: What the driver did submits by itself, and the request that does it has not been heard yet.
+        self._expected = False
+        self._expected_from: Optional[Vendor] = None
         #: How many of those requests have been answered.
         self.replies = 0
         # The async driver runs each callback on a thread of its own: an answer can be heard before its request,
@@ -304,6 +307,15 @@ class VerdictLog:
                 self.replies += 1
             else:
                 self._unanswered.append(request)
+            # Last: the round reads this log from another thread, and must always find the promise or the request.
+            if self._expected and self._keeps_the_promise(request):
+                self._expected = False
+
+    def _keeps_the_promise(self, request: Any) -> bool:
+        if self._expected_from not in VERDICT_ENDPOINTS:
+            return True
+        found = endpoint_for(getattr(request, "url", ""))
+        return found is not None and found[0] == self._expected_from
 
     def _answered(self, request: Any) -> None:
         # By equality: the async driver hands each callback its own view of the same request.
@@ -319,11 +331,19 @@ class VerdictLog:
         with self._heard:
             self._unanswered.clear()
             self._answered_since.clear()
+            self._expected = False
+
+    def expect_request(self, vendor: Optional[Vendor] = None) -> None:
+        """What the driver does next submits by itself, as a slide does on release. A browser can hold that request for
+        seconds before it announces it, so until it is heard its answer is awaited all the same. A vendor whose judge
+        `VERDICT_ENDPOINTS` names is asked there; for any other, the page's next scripted request is taken for it."""
+        self._expected_from = vendor
+        self._expected = any(event == "request" for event, _ in self._listeners)
 
     @property
     def awaiting_reply(self) -> bool:
-        """Whether the page is still waiting for an answer to something it asked after the driver acted."""
-        return bool(self._unanswered)
+        """Whether the page is still waiting for an answer to something it asked, or is about to, after the driver acted."""
+        return self._expected or bool(self._unanswered)
 
     def _on_response(self, response: Any) -> None:
         # A verdict being read keeps its request awaited: it stops only once what it said can be read.

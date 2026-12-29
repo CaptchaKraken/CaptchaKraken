@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from captchakraken.kinds import Phase, Verdict  # noqa: E402
+from captchakraken.kinds import Phase, Vendor, Verdict  # noqa: E402
 from captchakraken.page_solver import CaptchaSolveError, PageSolver, PageSolverConfig, _now  # noqa: E402
 from captchakraken.timing import PhaseBudget  # noqa: E402
 from captchakraken.verdicts import VerdictLog  # noqa: E402
@@ -25,8 +25,8 @@ WINDOW_MS, CEILING_MS, LATE_MS = 40, 400, 150
 
 
 class Request:
-    def __init__(self, resource_type: str = "fetch") -> None:
-        self.resource_type = resource_type
+    def __init__(self, resource_type: str = "fetch", url: str = "https://example.test/verify") -> None:
+        self.resource_type, self.url = resource_type, url
 
 
 class Response:
@@ -134,9 +134,76 @@ def test_an_answer_heard_before_its_request_leaves_nothing_awaited():
     assert log.awaiting_reply, "another request's answer was taken for this one's"
 
 
+def test_a_promised_request_is_awaited_before_it_is_heard():
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    page.emit("response", Response(page.emit("request", Request())))    # the board's telemetry while the hand moves
+    log.expect_request()
+    assert log.awaiting_reply
+    page.emit("request", Request("image"))
+    assert log.awaiting_reply, "a picture was taken for the answer's own request"
+    request = page.emit("request", Request())
+    assert log.awaiting_reply
+    page.emit("response", Response(request))
+    assert not log.awaiting_reply
+    log.expect_request()
+    log.begin_answer()
+    assert not log.awaiting_reply, "the last answer's promise was carried into the next"
+
+
+def test_a_promise_to_a_vendor_whose_judge_is_known_is_kept_only_by_that_judge():
+    """The page's own traffic, analytics on a busy site, must not end the wait for a slide still to be judged."""
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    log.expect_request(Vendor.GEETEST)
+    page.emit("response", Response(page.emit("request", Request(url="https://example.test/collect"))))
+    page.emit("response", Response(page.emit("request", Request(url="https://api.hcaptcha.com/checkcaptcha/x"))))
+    assert log.awaiting_reply, "another request was taken for the slide's own"
+    judged = page.emit("request", Request("script", "https://gcaptcha4.geetest.com/verify?callback=x"))
+    page.emit("response", Response(judged, judged.url))
+    assert not log.awaiting_reply
+
+
+@pytest.mark.parametrize("answered_first", [False, True])
+def test_a_promise_is_dropped_only_once_its_request_is_on_record(answered_first):
+    """The round reads the log while a callback runs on another thread: a moment with neither the promise nor the
+    request on record would end its wait."""
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    log.expect_request()
+    request, seen = Request(), []
+
+    class Watched(list):
+        def append(self, item):
+            seen.append(log._expected)
+            super().append(item)
+
+    log._unanswered = Watched()
+    if answered_first:
+        page.emit("response", Response(request))
+    page.emit("request", request)
+    assert (log.replies, seen) == ((1, []) if answered_first else (0, [True]))
+    assert log.awaiting_reply is not answered_first
+
+
+def test_a_promised_request_whose_answer_is_heard_first_is_kept():
+    page = Page()
+    log = VerdictLog(page)
+    log.begin_answer()
+    log.expect_request()
+    request = Request()
+    page.emit("response", Response(request))
+    page.emit("request", request)
+    assert not log.awaiting_reply
+
+
 def test_a_page_that_cannot_be_listened_to_awaits_nothing():
     log = VerdictLog(object())
     log.begin_answer()
+    log.expect_request()
     assert not log.awaiting_reply
     log.close()
 
@@ -262,6 +329,36 @@ def test_a_request_sent_during_the_windows_last_look_is_still_waited_for():
         solver._solve_impl(page, _now(), [])
     assert "answered" in state and state["started"][1] >= state["answered"], \
         "the next round began before the page had its answer"
+
+
+@pytest.mark.parametrize("sends", [True, False])
+def test_a_release_is_waited_on_before_its_request_is_heard(sends):
+    """A browser can hold a request for seconds before it announces it, and the next slide then began on a handle still
+    out on its track, waiting to be judged."""
+    page = Page()
+    solver, state = _driver(page)
+    state["in_solve_single"] = False
+    begin = solver._solve_single
+
+    def slide(*args):
+        done = begin(*args)
+        solver._verdicts.expect_request()
+        return done
+
+    def look():
+        if sends and len(state["started"]) == 1 and not state["sent"] and _now() - state["started"][0] >= LATE_MS:
+            state["sent"].append(page.emit("request", Request()))
+            page.emit("response", Response(state["sent"][0]))
+            state["answered"] = _now()
+
+    solver._solve_single, state["on_look"] = slide, look
+    with pytest.raises(CaptchaSolveError):
+        solver._solve_impl(page, _now(), [])
+    if sends:
+        assert state["started"][1] >= state["answered"] + WINDOW_MS * 0.9
+        assert _gap(state) < CEILING_MS
+    else:
+        assert (WINDOW_MS + CEILING_MS) * 0.95 <= _gap(state) < CEILING_MS * 3
 
 
 def test_a_request_that_is_never_answered_holds_a_round_no_longer_than_the_ceiling():

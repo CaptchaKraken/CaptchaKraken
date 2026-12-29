@@ -70,7 +70,10 @@ dependencies = [
   # dependency and never vendored or bundled, which is the arrangement the
   # licence is written for — see NOTICE. Its TypeScript port `@jwriter20/myuri`
   # is the JS driver's dependency, and the two agree bit for bit on a seed.
-  "myuri==5.1.0",
+  # A range because `camoucat` pins its own exact 5.1.x, and pip installs one
+  # myuri for both; an exact pin here made the two packages uninstallable
+  # together. The planner this client uses is the same throughout 5.1.
+  "myuri>=5.1.0,<5.2",
   # Pinned exactly although myuri asks only for >=2.1,<3: the path is cursory's,
   # and the cross-port test pins it against cursory-js 2.1.0.
   "cursory==2.1.0",
