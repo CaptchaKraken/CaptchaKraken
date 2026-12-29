@@ -399,7 +399,10 @@ client unless you have a reason not to.
   [docs/benchmarks.md](./docs/benchmarks.md): the end-to-end browser runs (each
   puzzle driven on the vendor's own demo page, quoted as counts rather than
   percentages, with the date and the model beside them) and the per-puzzle
-  static-image rates over held-out real captures. Quote those or quote nothing.
+  static-image rates over held-out real captures. The one
+  exception is the model table in the [README](./README.md#models), which carries
+  the summary scores from <https://captchakraken.com/benchmarks>. Quote those or
+  quote nothing.
   Do not convert a count into a percentage, and do not read a static-image rate
   as a promise about a browser — the page says why they differ.
 - **Midnight V2 4B Q4 is the self-hosted default; the hosted API answers with

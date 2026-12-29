@@ -221,7 +221,8 @@ free.
 
 1. Buy the licence at <https://captchakraken.com/plans> and connect your Hugging
    Face account on that page.
-2. Signed in as that account (`hf auth login`), download it and start it:
+2. Install the Hugging Face command line (`pipx install huggingface_hub`), sign in
+   as that account (`hf auth login`), then download Abyss V3 and start it:
 
 ```bash
 hf download CaptchaKraken/Abyss-V3 --local-dir .

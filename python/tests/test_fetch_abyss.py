@@ -57,7 +57,8 @@ def test_abyss_by_name_says_how_to_install_v3_and_installs_nothing(name, monkeyp
     monkeypatch.setattr(selfhost, "install", lambda *a: pytest.fail("installed something"))
     assert selfhost.fetch(yes=True, model=name) == 1
     said = capsys.readouterr().err
-    assert "hf download CaptchaKraken/Abyss-V3" in said and "./start.sh" in said
+    assert said.index("pipx install huggingface_hub") < said.index("hf download CaptchaKraken/Abyss-V3")
+    assert "hf auth login" in said and "./start.sh" in said
     assert updater.PLANS_URL in said
 
 

@@ -113,7 +113,9 @@ ABYSS_V3 = "CaptchaKraken/Abyss-V3"
 ABYSS_V3_NAMES = {"abyss", "abyss-v3", ABYSS_V3.lower()}
 ABYSS_V3_STEPS = f"""Abyss V3 comes as its own package, for Abyss Licence holders.
   1. Buy the licence at {PLANS_URL} and connect your Hugging Face account there.
-  2. Signed in as that account (`hf auth login`), download it and start it:
+  2. Install the Hugging Face command line, sign in as that account, download it and start it:
+       pipx install huggingface_hub
+       hf auth login
        hf download {ABYSS_V3} --local-dir .
        tar -xf abyss-v3.tar && cd abyss-v3
        ./start.sh

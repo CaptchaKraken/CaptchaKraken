@@ -7,8 +7,8 @@ licensed under the **GNU Lesser General Public License, version 3 only
 
 Abyss is proprietary. Every account can use it through the
 [hosted API](./hosted-api.md); running it yourself needs the
-[Abyss Licence](https://captchakraken.com/licence/abyss), and nothing below
-applies to it.
+[Abyss Licence](https://captchakraken.com/licence/abyss), and the
+LGPL terms below do not apply to it.
 
 This page is a short summary, not legal advice.
 

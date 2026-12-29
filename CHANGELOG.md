@@ -5,6 +5,13 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+### Changed
+
+- `captchakraken fetch abyss` says how to install Abyss V3, which ships as its
+  own package. It used to install Abyss V2, which the Abyss Licence no longer
+  covers. Abyss V2 is out of the menu; an account that has access to it can still
+  fetch it by its full name.
+
 ### Fixed
 
 - **A moving board that blanks for a moment is filmed to its last screen.**
@@ -37,10 +44,6 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ### Changed
 
-- `captchakraken fetch abyss` says how to install Abyss V3, which ships as its
-  own package. It used to install Abyss V2, which the Abyss Licence no longer
-  covers. Abyss V2 is out of the menu; an account that has access to it can still
-  fetch it by its full name.
 - `NoCaptchaFoundError` on a page with no vendor's captcha code no longer blames
   reCAPTCHA v3. It says a captcha you can see there is a custom one, and points
   to "A captcha the solver does not know" in `docs/usage.md`.
