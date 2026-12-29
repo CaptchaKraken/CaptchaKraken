@@ -183,6 +183,7 @@ answers with a frame number the driver then waits for on screen.
 | File | Purpose |
 |---|---|
 | `js/src/a-band-rolls-as-far-as-the-answer-not-the-handle.test.ts` | A restore slide stops when the strip that rolls has rolled as far as the answer's two points are apart, read off the strips' background offsets: at every slope the live widget dealt, when the upper strip rolls instead of the lower, within one turn of the picture; a probe that rolls no strip goes to the pixel tracker. |
+| `js/src/a-script-sent-as-text-runs-in-a-real-browser.test.ts` | The scripts the client sends to a page as text give an answer in a real browser. |
 | `js/src/a-slide-presses-the-handle-the-page-names.test.ts` | A slide whose answered handle sits on its target, while its source sits on the handle the page names, is pressed on that handle (DataDome); a board drawn in a frame inside the widget's frame becomes the scope its Verify and Next are read from (Proton), never the host page or a sibling. |
 | `js/src/a-slider-is-shown-with-its-handle.test.ts` | A widget whose slider bar sits outside it (Yidun's panel and bar are siblings) is photographed together with the bar's track; a handle far from the widget leaves the shot alone. |
 | `js/src/index.ts` | The package's public surface, and the worked examples in its doc comments. |

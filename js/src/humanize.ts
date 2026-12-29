@@ -10,6 +10,8 @@
  * cursory-js); the one-pixel tap wobble is ours, because a motionless tap is a synthetic one.
  */
 
+export const PIXEL_RATIO_JS = 'window.devicePixelRatio';
+
 import type { ViewportSize, Page, PlaywrightElementHandle } from './playwright-types.js';
 import { generateProfile, generateRandomSeed, makeRng, planMove, planType } from '@jwriter20/myuri';
 import type { MyuriSettings, Rng } from '@jwriter20/myuri';
@@ -495,7 +497,7 @@ export class AppiumTouchBackend implements TouchBackend {
     if (this.scaleGiven || !this.page) return;
     let dpr: number;
     try {
-      dpr = Number(await (this.page as any).evaluate('() => window.devicePixelRatio'));
+      dpr = Number(await (this.page as any).evaluate(PIXEL_RATIO_JS));
     } catch { return; }
     if (!Number.isFinite(dpr) || Math.abs(dpr - 1) < 1e-6) return;
     throw new Error(
