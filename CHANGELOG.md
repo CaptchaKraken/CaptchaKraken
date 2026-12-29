@@ -13,8 +13,8 @@ semantic versioning; v2 is a major, **breaking** release.
   silicon it serves through Metal and keeps the server on with a launch agent; on
   Linux it finds every graphics card with a Vulkan driver, not only NVIDIA's.
 - **`captchakraken fetch abyss` installs Abyss V3** for Abyss Licence holders, on
-  llama.cpp, on NVIDIA cards and Macs. `captchakraken fetch --list` says whether
-  yours can run it. AMD and Intel cards are not cleared for it yet.
+  llama.cpp, on NVIDIA cards and Macs with Apple silicon.
+  `captchakraken fetch --list` says whether yours can run it. AMD and Intel cards are not cleared for it yet.
 - **`captchakraken fetch --list` prints every choice**, and why one cannot run
   here. With `--json` an AI agent or a script reads them, then installs with the
   matching flags.

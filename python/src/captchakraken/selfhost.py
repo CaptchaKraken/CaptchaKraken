@@ -683,8 +683,11 @@ def _package_base(python: Path, package: Path, gpu: Gpu) -> dict:
     wanted = json.loads((package / "package.json").read_text())
     subprocess.run([str(python), "-m", "pip", "install", "--quiet", *wanted["requires"]], check=True)
     base = wanted["base"]
-    listing = _HUB_REQUEST("GET", f"{HUB}/api/models/{base['repo']}/tree/{base['revision']}?recursive=true", timeout=30)
-    listing.raise_for_status()
+    try:
+        listing = _HUB_REQUEST("GET", f"{HUB}/api/models/{base['repo']}/tree/{base['revision']}?recursive=true", timeout=30)
+        listing.raise_for_status()
+    except requests.RequestException as e:
+        raise RuntimeError(f"Hugging Face did not answer ({e}). Run the same command again in a moment.") from e
     _disk_check(sum(f["size"] for f in listing.json() if f["path"] in base["files"]) / 1e9)
     folder = download(python, f"{base['repo']}@{base['revision']}", patterns=base["files"])
     return {"base_path": str(Path(folder) / base["files"][0]), "part_in_ram": gpu.total_mib < WHOLE_PACKAGE_MIB}

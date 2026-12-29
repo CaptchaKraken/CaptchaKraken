@@ -76,7 +76,9 @@ def test_v3_is_kept_off_amd_until_it_passes_there_and_other_models_are_not(monke
     amd = selfhost.Gpu(1, "RX 7900 XTX", 24560, 24000, 0.0, "0000:70:00.0")
     with pytest.raises(RuntimeError, match="not cleared for AMD"):
         selfhost._from_flags([amd], {}, "abyss", None, None)
-    assert selfhost._from_flags([amd], {}, None, None, None).model.repo == prompts.latest_model()
+    for model in selfhost.listed_models():
+        if model is not V3:
+            assert selfhost._from_flags([amd], {}, model.repo, None, None).runs_on == selfhost.LLAMACPP
 
 
 def test_the_list_says_v3_needs_a_licence_and_not_how_big_it_is(monkeypatch, capsys):
@@ -87,6 +89,18 @@ def test_the_list_says_v3_needs_a_licence_and_not_how_big_it_is(monkeypatch, cap
     selfhost._print_choices(found)
     line = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("Abyss-V3"))
     assert line == "Abyss-V3: our most accurate model, needs an Abyss Licence"
+
+
+def test_a_hub_that_does_not_answer_is_said_plainly(tmp_path, monkeypatch):
+    (tmp_path / "package.json").write_text(json.dumps(
+        {"base": {"repo": "a/b", "revision": "abc", "files": ["one.gguf"]}, "requires": []}))
+
+    def down(*a, **k):
+        raise requests.ConnectionError("no route")
+    monkeypatch.setattr(selfhost, "_HUB_REQUEST", down)
+    monkeypatch.setattr(selfhost.subprocess, "run", lambda *a, **k: None)
+    with pytest.raises(RuntimeError, match="Hugging Face did not answer"):
+        selfhost._package_base(Path("python"), tmp_path, GPU)
 
 
 def test_a_machine_too_small_for_v3_is_told_what_is_missing(monkeypatch):
