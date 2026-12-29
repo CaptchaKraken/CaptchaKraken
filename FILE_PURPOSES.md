@@ -109,6 +109,7 @@ answers with a frame number the driver then waits for on screen.
 | `docs/assets/logo-light.svg` | Logo for light backgrounds; the root README's default. |
 | `docs/assets/logo-dark.svg` | Logo for dark backgrounds, picked by `prefers-color-scheme`. |
 | `docs/assets/logo-card.png` | Square raster logo, used by the npm, PyPI and MCP package READMEs, which cannot rely on relative paths. |
+| `docs/assets/sponsors/wandersim.webp` | WanderSim's sponsor banner, shown under the root README's tagline. |
 | `docs/assets/demo/recaptcha_4x4.webp` | Animated clip of a live reCAPTCHA 4×4 tile grid solve, shown in the npm and PyPI READMEs. |
 | `docs/assets/demo/recaptcha_3x3.webp` | Animated clip of a live reCAPTCHA 3×3 tile grid solve, shown in the npm and PyPI READMEs. |
 | `docs/assets/demo/canvas_drag.webp` | Animated clip of a live Canvas drag puzzle solve, shown in the npm and PyPI READMEs. |
@@ -378,7 +379,7 @@ something every browser-driver install should pay for.
 | `python/src/captchakraken/clipvideo.py` | Turns a recorded clip into the frames a video-generation model watches, and maps the time it answers with back to the recorded frame the driver waits for. A verbatim port of the module the model was trained with. |
 | `python/src/captchakraken/humanize.py` | The Python mirror of `js/src/humanize.ts`: one pluggable object per input device. |
 | `NOTICE` | Third-party licence notices — Myuri and the Cursory it installs (LGPL), used as installed dependencies and never vendored. |
-| `python/src/captchakraken/selfhost.py` | `captchakraken fetch`: ask for a model, GPU and startup mode in the terminal (or take one by name, like `abyss`), check a licensed model's Hugging Face access before anything installs, then install the serving stack, download the weights, record the choices in `selfhost.json` and start the server. |
+| `python/src/captchakraken/selfhost.py` | `captchakraken fetch`: ask for a model, GPU and startup mode in the terminal (or take one by name), check a licensed model's Hugging Face access before anything installs, then install the serving stack, download the weights, record the choices in `selfhost.json` and start the server. `fetch abyss` only prints how to install the Abyss V3 package. |
 | `python/src/captchakraken/demo.py` | `captchakraken demo`: solve the vendors' public demo pages through whatever this install points at, from its own small browser environment. |
 | `python/src/captchakraken/server_manager.py` | Hands-off local vLLM lifecycle: start in the background and wait until healthy, run in the foreground, stop, report status, and auto-start on the first solve unless told not to. |
 | `python/src/captchakraken/updater.py` | `captchakraken fetch`: pull newer weights, upgrade the serving stack, and restart a running local server so the change takes effect. |
@@ -526,7 +527,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_frame_keeps_its_colours_and_its_pixels.py` | Frames stay BGR from disk to model, grey and movement use OpenCV's weights and threshold, and resizes reproduce OpenCV's pixels. |
 | `python/tests/test_a_reask_is_a_different_sample.py` | Re-asking a refused board must actually produce a different sample, not the same answer again. |
 | `python/tests/test_a_repeat_on_a_silent_board.py` | A repeated answer counts as a refusal only if the widget contacted its server, and one board reads as one board however its picture was captured. |
-| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss`: the licensed models are offered, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
+| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` says how to install Abyss V3; for a licensed model fetched by name, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
 | `python/tests/test_fetch_command.py` | The `fetch` command's plan: what it would pull, upgrade and restart, without doing any of it. |
 | `python/tests/test_overlay_is_what_the_model_reads.py` | `add_overlays_to_image` is exported API and the model reads what it draws. Pins where marks land for each of the two accepted bbox forms, that the source is not overwritten when an output path is given, that the result is RGB, and that an unusable box raises instead of writing a wrong overlay. |
 | `python/tests/test_find_checkbox_rejects_what_is_not_a_checkbox.py` | The tick box of every vendor's widget is found by pixel arithmetic on real captures in a language none of its thresholds were tuned against; a ticked widget, GeeTest's selector-clicked bar, a blank page, a grid tile, a disc and an unreadable file give none; every fixture on disk is named by one of its lists. |

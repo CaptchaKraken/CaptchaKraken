@@ -3,9 +3,10 @@
 Send screenshots to `https://api.captchakraken.com/v1`. No GPU, no model
 download, no server to run.
 
-The hosted API answers the current client with **Midnight V2 4B Q4**, the same
-public weights `captchakraken fetch` installs. It uses the v2 pointer endpoint,
-`POST /v1/pointer`, and is sent the bare board.
+The hosted API answers the current client with **Abyss V3**, our strongest
+model. The models `captchakraken fetch` installs by default are smaller and
+public; the [README](../README.md#models) compares them. It uses the v2 pointer
+endpoint, `POST /v1/pointer`, and is sent the bare board.
 
 An older client keeps using its registered chat-completion model because its
 prompts and inference protocol belong to that generation. There is no silent

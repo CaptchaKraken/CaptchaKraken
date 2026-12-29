@@ -60,7 +60,7 @@ def test_with_no_flags_the_default_is_the_default_model():
 
 def test_asking_for_a_model_without_a_gguf_names_the_ones_that_run():
     with pytest.raises(RuntimeError, match="These run here: --model MidnightV2-4B-q4, TwilightV2-2B"):
-        selfhost._from_flags([GTX_1070], {}, "abyss", 0, None)
+        selfhost._from_flags([GTX_1070], {}, "AbyssV2-q4", 0, None)
 
 
 def test_the_server_is_started_on_llamacpp_on_the_chosen_card(home):
@@ -239,6 +239,7 @@ def test_a_card_vllm_cannot_run_is_not_asked(monkeypatch):
 
 
 def test_a_model_with_no_gguf_is_not_asked(monkeypatch):
+    monkeypatch.setattr(selfhost, "listed_models", lambda: selfhost.MODELS)
     asked = _menu(monkeypatch, {"model": "Abyss V2 Q4"})
     assert selfhost.ask([T4], {}).engine == "vllm"
     assert _engine_question(asked) is None
@@ -252,11 +253,11 @@ def test_the_engine_flag_chooses_and_says_why_it_cannot():
     with pytest.raises(RuntimeError, match="compute capability"):
         selfhost._from_flags([GTX_1070], {}, midnight, None, None, "vllm")
     with pytest.raises(RuntimeError, match="no llama.cpp build"):
-        selfhost._from_flags([T4], {}, "abyss", None, None, "llamacpp")
+        selfhost._from_flags([T4], {}, "AbyssV2-q4", None, None, "llamacpp")
 
 
 def test_a_saved_llamacpp_engine_does_not_stick_to_a_model_without_a_gguf():
-    assert selfhost._from_flags([T4], {"engine": "llamacpp"}, "abyss", None, None).engine == "vllm"
+    assert selfhost._from_flags([T4], {"engine": "llamacpp"}, "AbyssV2-q4", None, None).engine == "vllm"
 
 
 def test_the_cli_passes_the_engine_flag(monkeypatch):
