@@ -242,6 +242,12 @@ def _agent_runs() -> int:
 def _agent_off() -> None:
     subprocess.run(["launchctl", "bootout", f"{_agent_domain()}/{AGENT}"], capture_output=True)
     _agent_path().unlink(missing_ok=True)
+    # bootout returns before the server has let go of its memory, and launchd refuses to load it again until then.
+    for _ in range(60):
+        if not _agent_runs():
+            return
+        time.sleep(0.5)
+    raise RuntimeError(f"launchd did not stop the service. Try: launchctl bootout {_agent_domain()}/{AGENT}")
 
 
 def _start_agent(base_url: str) -> dict:

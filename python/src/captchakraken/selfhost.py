@@ -34,8 +34,8 @@ FIRST_SOLVE = "first-solve"
 STARTUP = {ALWAYS_ON: "starts with this machine and restarts if it crashes",
            FIRST_SOLVE: "starts now and after a reboot on the first solve, then stays loaded"}
 
-# The serving stack on disk, measured: torch and vLLM with their CUDA libraries.
-RUNTIME_GB = 8.0
+# The serving stack on disk, measured: torch and vLLM with their CUDA libraries, or CPU torch and the helper.
+RUNTIME_GB = {"vllm": 8.0, "llamacpp": 1.0}
 # vLLM's default reservation and graph set run an 8 GB card out of memory while it starts.
 SMALL_CARD_MIB = 12_000
 SMALL_CARD_CAPTURE_SIZE = 16
@@ -56,8 +56,8 @@ POINTER_STATES_URL = ("https://github.com/CaptchaKraken/CaptchaKraken/releases/d
                       f"pointer-states-{POINTER_STATES_RELEASE}/")
 # The asset for each system and its sha256.
 POINTER_STATES = {
-    ("linux", "x86_64"): ("pointer_states-linux-x86_64", "UNPUBLISHED"),
-    ("darwin", "arm64"): ("pointer_states-macos-arm64", "UNPUBLISHED"),
+    ("linux", "x86_64"): ("pointer_states-linux-x86_64", "349015899b4d656d84c660299153b4128a3b304a0229ec1c3a3c55edf334f874"),
+    ("darwin", "arm64"): ("pointer_states-macos-arm64", "b2767d3567582f99e0629f223fc288f72a2188f85501548f0cd5b96d9d6a2a8e"),
 }
 SYSTEMS = "Linux (x86_64) and Macs with Apple silicon"
 # The files of a full-precision repo the GGUF builds leave out: what turns a board into token ids.
@@ -654,11 +654,11 @@ def _on_path(command: Path) -> bool:
     return bool(found) and Path(found).resolve() == command.resolve()
 
 
-def _disk_check(model: Model) -> None:
+def _disk_check(model: Model, engine: str) -> None:
     where = config.state_dir()
     where.mkdir(parents=True, exist_ok=True)
     free_gb = shutil.disk_usage(where).free / 1e9
-    needed = model.download_gb + RUNTIME_GB
+    needed = model.download_gb + RUNTIME_GB[engine]
     if free_gb < needed:
         raise RuntimeError(f"This needs about {needed:.0f} GB of disk and {where} has {free_gb:.0f} GB free.")
 
@@ -667,7 +667,8 @@ def _unpack(archive: Path) -> str:
     folder = config.state_dir() / "packages" / archive.stem
     shutil.rmtree(folder, ignore_errors=True)
     with tarfile.open(archive) as tar:
-        tar.extractall(folder, filter="data")
+        # Python 3.11.0 to 3.11.3 have no filters.
+        tar.extractall(folder, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
     return str(folder)
 
 
@@ -681,7 +682,7 @@ def _package_base(python: Path, package: Path, gpu: Gpu) -> dict:
 
 
 def install(choice: Choice, saved: dict) -> dict:
-    _disk_check(choice.model)
+    _disk_check(choice.model, choice.runs_on)
     server_manager.stop()
 
     engine = choice.runs_on

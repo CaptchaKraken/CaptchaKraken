@@ -529,7 +529,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_reask_is_a_different_sample.py` | Re-asking a refused board must actually produce a different sample, not the same answer again. |
 | `python/tests/test_a_repeat_on_a_silent_board.py` | A repeated answer counts as a refusal only if the widget contacted its server, and one board reads as one board however its picture was captured. |
 | `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` installs Abyss V3 from its gated package on every GPU, or says what the machine lacks; for a licensed model, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
-| `python/tests/test_fetch_finds_every_gpu.py` | `fetch` lists NVIDIA, AMD, Intel and Apple GPUs, leaves out integrated graphics beside a real card, and prints its choices as text or JSON. |
+| `python/tests/test_fetch_finds_every_gpu.py` | `fetch` lists NVIDIA, AMD and Apple GPUs, leaves out integrated graphics beside a real card, and prints its choices as text or JSON. |
 | `python/tests/test_a_mac_keeps_the_server_on.py` | **Always on** on a Mac: the launch agent that starts the server, brings it back, and stays off after `stop`. |
 | `python/tests/test_fetch_command.py` | The `fetch` command's plan: what it would pull, upgrade and restart, without doing any of it. |
 | `python/tests/test_overlay_is_what_the_model_reads.py` | `add_overlays_to_image` is exported API and the model reads what it draws. Pins where marks land for each of the two accepted bbox forms, that the source is not overwritten when an output path is given, that the result is RGB, and that an unusable box raises instead of writing a wrong overlay. |
@@ -571,7 +571,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | File | Purpose |
 | --- | --- |
 | `native/pointer_states/pointer_states.cpp` | Stock libllama + libmtmd returning the final hidden state of every prompt token, which the pointer heads read; one JSON line each way per board, and the token layout so the caller can check it against the model's processor. `--list-devices` is what `fetch` checks Vulkan with. |
-| `native/pointer_states/CMakeLists.txt` | Builds it static against the pinned llama.cpp source, with Metal on a Mac and Vulkan elsewhere, so the binary needs only what the system ships and `libvulkan.so.1`. |
+| `native/pointer_states/CMakeLists.txt` | Builds it static against the pinned llama.cpp source, with Metal on a Mac and Vulkan elsewhere, so the binary needs only what the system ships, and on Linux `libvulkan.so.1`. |
 | `native/pointer_states/token-states.patch` | Pads per-token states to the width llama.cpp reads them at; without it, it reads past the end for a model whose states are narrower. |
 | `native/pointer_states/build.sh` | Downloads the pinned llama.cpp release and builds; its tag is the one `selfhost.POINTER_STATES_RELEASE` names (a test checks). |
 | `native/pointer_states/Dockerfile` | The release build: Ubuntu 22.04 and the LunarG Vulkan SDK, so the binary runs on glibc 2.35 and newer. |

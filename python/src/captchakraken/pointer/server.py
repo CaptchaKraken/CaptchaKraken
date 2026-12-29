@@ -144,6 +144,8 @@ def main():
     ap.add_argument("--max-cudagraph-capture-size", type=int, default=None,
                     help="largest batch vLLM compiles a graph for; each one holds GPU memory (small cards need this)")
     a = ap.parse_args()
+    if a.base and a.engine != "llamacpp":
+        ap.error("--base needs --engine llamacpp")
     if a.base:
         # A package brings the code that reads its own answers.
         sys.path.insert(0, a.model)

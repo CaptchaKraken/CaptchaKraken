@@ -15,8 +15,8 @@ pipx run captchakraken fetch     # or: uvx captchakraken fetch
 ```
 
 It runs on Linux (x86_64) with an NVIDIA, AMD or Intel GPU, and on Macs with Apple
-silicon. It brings its own Python when the machine has none new enough. It
-finds your GPUs and asks:
+silicon. `npx` brings its own Python when the machine has none that is 3.11 or
+newer. It finds your GPUs and asks:
 
 1. **Which model.** Midnight V2 4B Q4 is the default.
 2. **Which GPU.** Each one is listed with its free memory, and one too small for
@@ -127,7 +127,7 @@ An AI agent or a script reads the choices first and then makes them:
 captchakraken fetch --list --json
 ```
 
-That changes nothing. It prints the GPUs, the engines, the startup modes, and
+That installs no model and starts nothing. It prints the GPUs, the engines, the startup modes, and
 for every model which GPU and engine it runs on, or `why_not`. `recommended.command`
 is the command `fetch` would pick itself. `--list` alone prints the same for a person.
 
@@ -211,7 +211,8 @@ a card older than compute capability 7.5 runs the same endpoint on llama.cpp.
 ```bash
 pip install torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cpu
 pip install "captchakraken[serve-llamacpp]"
-# On a Mac: https://github.com/CaptchaKraken/CaptchaKraken/releases/download/pointer-states-v1.2.0/pointer_states-macos-arm64
+# On a Mac, download this one instead, and leave out --device below:
+# https://github.com/CaptchaKraken/CaptchaKraken/releases/download/pointer-states-v1.2.0/pointer_states-macos-arm64
 curl -fL -o pointer_states https://github.com/CaptchaKraken/CaptchaKraken/releases/download/pointer-states-v1.2.0/pointer_states-linux-x86_64
 chmod +x pointer_states
 hf download CaptchaKraken/TwilightV2-2B-GGUF --include "*-Q4_K_M.gguf" "mmproj-*.gguf" pointer_heads.safetensors --local-dir TwilightV2-2B-GGUF

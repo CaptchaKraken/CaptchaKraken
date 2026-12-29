@@ -19,15 +19,16 @@ docker build --output native/pointer_states/dist native/pointer_states
 ```
 
 On the machine itself (cmake, a C++17 compiler, glslc and the Vulkan headers;
-on Ubuntu 24.04 `build-essential cmake glslc libvulkan-dev`):
+on Ubuntu 24.04 `build-essential cmake patch python3 glslc libvulkan-dev`):
 
 ```bash
 native/pointer_states/build.sh
 ```
 
 Both download the llama.cpp release pinned in `build.sh` and link it in
-statically. The result needs only `libvulkan.so.1` and glibc at run time. On a
-Mac, `build.sh` needs cmake and the Xcode command line tools.
+statically. On Linux the result needs only `libvulkan.so.1` and glibc at run
+time, on a Mac only what macOS ships. There, `build.sh` needs cmake and the Xcode
+command line tools.
 
 ## Publishing a new build
 
@@ -63,7 +64,7 @@ vision span: a picture, or two adjacent video frames (`"video": true`), which
 are one temporal patch, as Qwen merges them. Each `rgb` file is raw RGB bytes,
 `W*H*3`. `out` receives float32 `[n_tokens, D]` in prompt order, and `chunks`
 is the token layout behind it, which the caller checks against the model's own
-processor. `write` goes on from the last prompt and writes greedily; `alts` is
+processor. `write` goes on from the last prompt, once per prompt, and writes greedily; `alts` is
 each token's runner-up and how far behind it was in log probability.
 
 `--lora` adds an adapter to the model. `--experts-in-ram` keeps the experts of a

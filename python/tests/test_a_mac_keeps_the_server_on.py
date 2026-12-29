@@ -21,14 +21,18 @@ def mac(tmp_path, monkeypatch):
     gpu = selfhost.Gpu(0, "Apple M5", 24576, 24000, 0.0)
     selfhost.write_settings(selfhost.settings(selfhost.Choice(selfhost.MODELS[0], gpu, selfhost.ALWAYS_ON), "/w", {"port": 8123}))
     config.selfhost.cache_clear()
-    state = types.SimpleNamespace(calls=[], runs=0, runs_when_loaded=1)
+    state = types.SimpleNamespace(calls=[], runs=0, runs_when_loaded=1, looks_until_gone=0, looks=0)
 
     def run(cmd, **k):
         state.calls.append(cmd)
         if cmd[:2] == ["launchctl", "bootstrap"]:
             state.runs = state.runs_when_loaded
         if cmd[:2] == ["launchctl", "bootout"]:
-            state.runs = 0
+            state.looks = state.looks_until_gone
+            state.runs = 0 if not state.looks else state.runs
+        if cmd[:2] == ["launchctl", "print"] and state.looks:
+            state.looks -= 1
+            state.runs = state.runs if state.looks else 0
         return types.SimpleNamespace(returncode=0, stdout=f"runs = {state.runs}\n" if state.runs else "", stderr="")
     monkeypatch.setattr(server_manager.subprocess, "run", run)
     monkeypatch.setattr(server_manager.time, "sleep", lambda s: None)
@@ -60,3 +64,16 @@ def test_stop_takes_it_out_so_a_login_does_not_start_it(mac, monkeypatch):
     server_manager.start()
     assert server_manager.stop()["status"] == "stopped"
     assert not server_manager._agent_path().exists() and mac.runs == 0
+
+
+@pytest.mark.parametrize("looks, stops", [(5, True), (10_000, False)])
+def test_stop_waits_until_launchd_has_let_go(mac, monkeypatch, looks, stops):
+    healthy = iter([False, True])
+    monkeypatch.setattr(server_manager, "is_healthy", lambda *a, **k: next(healthy))
+    server_manager.start()
+    mac.looks_until_gone = looks
+    if stops:
+        assert server_manager.stop()["status"] == "stopped" and mac.runs == 0
+    else:
+        with pytest.raises(RuntimeError, match="did not stop"):
+            server_manager.stop()

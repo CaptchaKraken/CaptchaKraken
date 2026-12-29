@@ -77,7 +77,9 @@ async function downloadUv() {
   if (got !== sha256) throw new Error(`${asset} has sha256 ${got}, not the ${sha256} this release pins`);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, asset), bytes);
-  run('tar', ['-xf', asset], { cwd: dir });
+  // Windows' own tar reads a zip; the one Git puts on the PATH does not.
+  const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  run(tar, ['-xf', asset], { cwd: dir });
   return binary();
 }
 
@@ -108,6 +110,10 @@ async function main() {
   }
 
   let py = venvPython(venvDir);
+  if (py && !usable(py)) {
+    fs.rmSync(venvDir, { recursive: true, force: true });
+    py = null;
+  }
   if (py) {
     console.log(`[CaptchaKraken] Found existing venv python at ${py}; ensuring package is installed...`);
   } else {

@@ -2,6 +2,7 @@
 
 import json
 import os
+import platform
 import stat
 import sys
 import tarfile
@@ -75,6 +76,22 @@ def test_a_machine_too_small_for_v3_is_told_what_is_missing(monkeypatch):
     assert not selfhost._unfit(V3, GPU, selfhost.LLAMACPP), "a machine sold with 32 GB reports a little less"
     monkeypatch.setattr(sys, "platform", "darwin")
     assert "Mac" in selfhost._unfit(V3, MAC._replace(total_mib=24_000))
+
+
+@pytest.mark.parametrize("allowed", [True, False])
+def test_v3_is_installed_only_once_the_hub_allows_the_account(hub_home, monkeypatch, capsys, allowed):
+    hub, installed = _hub(readable=allowed), []
+    monkeypatch.setenv("HF_TOKEN", "hf_good")
+    monkeypatch.setattr(selfhost, "_HUB_REQUEST", hub)
+    monkeypatch.setattr(selfhost, "_ram_gb", lambda: 62.0)
+    monkeypatch.setattr(selfhost, "detect_devices", lambda: [GPU])
+    monkeypatch.setitem(selfhost.POINTER_STATES, (sys.platform, platform.machine()), ("pointer_states", ""))
+    monkeypatch.setattr(selfhost, "install", lambda choice, saved: installed.append(choice.model) or {})
+    monkeypatch.setattr(selfhost, "_summary", lambda values: None)
+    assert selfhost.fetch(yes=True, model="abyss") == (0 if allowed else 1)
+    assert installed == ([V3] if allowed else [])
+    assert hub.calls[-1][1].endswith(f"/{V3.repo}/resolve/main/{V3.package}")
+    assert allowed or updater.PLANS_URL in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("total_mib, in_ram", [(16_303, True), (48_000, False)])
@@ -249,9 +266,9 @@ def test_the_yidun_repo_is_probed_and_downloaded_from_its_q4_folder_only(hub_hom
     fake.mkdir()
     (fake / "__init__.py").write_text(
         "def snapshot_download(repo, revision=None, allow_patterns=None):\n"
-        "    print('patterns', allow_patterns)\n"
-        "    return '/snap/' + repo + ('@' + revision if revision else '')\n")
+        "    assert '@' not in repo\n"
+        "    return '/snap/' + repo + ('/at/' + revision if revision else '')\n")
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     assert selfhost.download(Path(sys.executable), YIDUN, "q4") == f"/snap/{YIDUN}/q4"
     assert selfhost.download(Path(sys.executable), "CaptchaKraken/AbyssV2-q4") == "/snap/CaptchaKraken/AbyssV2-q4"
-    assert selfhost.download(Path(sys.executable), "a/b@abc", patterns=["x"]) == "/snap/a/b@abc"
+    assert selfhost.download(Path(sys.executable), "a/b@abc", patterns=["x"]) == "/snap/a/b/at/abc"
