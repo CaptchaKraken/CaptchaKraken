@@ -57,7 +57,7 @@ function systemPython() {
 
 /** Outside node_modules: the serving stack `fetch` installs is built on this Python, and npx empties its cache. */
 function stateDir() {
-  return process.env.CAPTCHA_KRAKEN_STATE_DIR || path.join(os.homedir(), '.captchakraken');
+  return path.resolve(process.env.CAPTCHA_KRAKEN_STATE_DIR || path.join(os.homedir(), '.captchakraken'));
 }
 
 async function downloadUv() {

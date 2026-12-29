@@ -368,7 +368,8 @@ def stop() -> dict:
     if config.selfhost():
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         STOPPED_FILE.touch()
-    if sys.platform == "darwin" and _agent_path().exists():
+    # Loaded without its file is what a stop that timed out leaves behind.
+    if sys.platform == "darwin" and (_agent_path().exists() or _agent_runs()):
         was_on = _agent_runs() > 0
         _agent_off()
     if _unit_installed():

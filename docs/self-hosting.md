@@ -129,7 +129,8 @@ captchakraken fetch --list --json
 
 That installs no model and starts nothing. It prints the GPUs, the engines, the startup modes, and
 for every model which GPU and engine it runs on, or `why_not`. `recommended.command`
-is the command `fetch` would pick itself. `--list` alone prints the same for a person.
+is the command `fetch` would pick itself. `--list` alone prints
+the models, the engines and that command for a person.
 
 ### What it leaves on your machine
 

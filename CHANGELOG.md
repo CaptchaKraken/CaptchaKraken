@@ -11,7 +11,7 @@ semantic versioning; v2 is a major, **breaking** release.
 
 - **`captchakraken fetch` sets up Macs, AMD and Intel GPUs.** On a Mac with Apple
   silicon it serves through Metal and keeps the server on with a launch agent; on
-  Linux it finds every graphics card with a Vulkan driver, not only NVIDIA's.
+  Linux it finds AMD and Intel cards with a Vulkan driver too, not only NVIDIA's.
 - **`captchakraken fetch abyss` installs Abyss V3** for Abyss Licence holders, on
   llama.cpp, on NVIDIA cards and Macs with Apple silicon.
   `captchakraken fetch --list` says whether yours can run it. AMD and Intel cards are not cleared for it yet.

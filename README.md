@@ -110,7 +110,7 @@ npm install captchakraken      # TypeScript
 pip install captchakraken      # Python 3.11+
 ```
 
-Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself on an 8 GB NVIDIA GPU with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
+Then either use the hosted API (`claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1`, then `sign_in` and `create_api_key`; see [docs/hosted-api.md](./docs/hosted-api.md)) or run the model yourself, on an 8 GB GPU (NVIDIA, AMD or Intel) or a Mac with Apple silicon, with `npx captchakraken fetch` ([docs/self-hosting.md](./docs/self-hosting.md)).
 
 ```typescript
 import { chromium } from 'playwright';
