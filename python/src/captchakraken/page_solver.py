@@ -2258,6 +2258,11 @@ class PageSolver:
         last_digest: Optional[str] = None
         cycle_closed = False
         last_new_ms = 0.0
+        # GeeTest's board blanks for a frame now and then. That is motion, but no screen: counted as one, "board, blank,
+        # board" closed a cycle and ended the film before the board had shown all it has.
+        blanks: Set[str] = set()
+        last_screen: Optional[str] = None
+        flashed = False
         shot = _tmp_png("burst")
         t0 = time.monotonic()
         next_at = t0
@@ -2286,11 +2291,21 @@ class PageSolver:
                             order.append(d)
                         break
                     if d != last_digest:
-                        if d in order and len(order) >= 2:
-                            cycle_closed = True
-                        elif d not in order:
-                            order.append(d)
+                        # Past the screens a cycle has, the board animates continuously and no frame of it needs the look.
+                        if (d not in order and d not in blanks and 0 < len(order) <= BURST_ANIMATED_SCREENS
+                                and self._board_painted(shot) is False):
+                            blanks.add(d)
+                        if d in blanks:
                             last_new_ms = (time.monotonic() - t0) * 1000.0
+                        else:
+                            if d not in order:
+                                order.append(d)
+                                last_new_ms = (time.monotonic() - t0) * 1000.0
+                            elif d == last_screen:
+                                flashed = True
+                            elif len(order) >= 2:
+                                cycle_closed = True
+                            last_screen = d
                         last_digest = d
                 elapsed_ms = (time.monotonic() - t0) * 1000.0
                 if cycle_closed and elapsed_ms >= floor_ms:
@@ -2315,15 +2330,15 @@ class PageSolver:
             _unlink(shot)
         elapsed_ms = (time.monotonic() - t0) * 1000.0
         animating = len(order) > BURST_ANIMATED_SCREENS and elapsed_ms - last_new_ms < floor_ms
-        if cycle_closed:
+        if cycle_closed or flashed:
             why = "a screen came back"
         elif animating:
             why = f"{len(order)} screens and still arriving — animating continuously"
         else:
             why = "no new screen for a full floor window — it moved once and settled"
         _log(f"[animated] burst verdict after {elapsed_ms / 1000:.1f}s: "
-             f"{'ANIMATED' if cycle_closed or animating else 'still'} ({len(order)} screens; {why})")
-        return frames, order, cycle_closed or animating, elapsed_ms, cycle_closed
+             f"{'ANIMATED' if cycle_closed or flashed or animating else 'still'} ({len(order)} screens; {why})")
+        return frames, order, cycle_closed or flashed or animating, elapsed_ms, cycle_closed
 
     def _slice(self, frames: List[Any], burst_ms: float) -> Tuple[AnimatedRecording, str]:
         """Cut a burst with the training-side slicer; its keyframes steer the wait gate whatever the model sees."""

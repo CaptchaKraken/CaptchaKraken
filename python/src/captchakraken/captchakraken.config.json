@@ -264,6 +264,9 @@
         ".AdvancedCaptcha-Input input",
         "input.Textinput-Control",
         "input[name=\"rep\"]"
+      ],
+      "board": [
+        ".Captcha-ModalContent"
       ]
     },
     "lemin": {
@@ -291,6 +294,7 @@
       ],
       "widget": [
         ".prosopo-modalInner",
+        "[role=\"dialog\"][aria-label=\"Image challenge\"] div:has(img)",
         ".procaptcha-checkbox"
       ]
     },

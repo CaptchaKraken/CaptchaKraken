@@ -181,10 +181,10 @@ export const MOTION_SIGNALS: Partial<Record<Vendor, readonly MotionSignal[]>> = 
 // latest deal may be missing) says nothing. Measured 2026-11-14: GeeTest's board files sit under
 // static.geetest.com/captcha_v4/policy/<id>/<captcha_type>/, hCaptcha's under /tip/ loaded by an img, CyberSiara's as
 // a GIF under embed.mycybersiara.com/CyberSiara/.
-export const TIMELINE_JS = `() => {
+export const TIMELINE_JS = `(() => {
   const all = performance.getEntriesByType('resource');
   return {full: all.length >= 250, entries: all.map(e => [e.initiatorType, e.name])};
-}`;
+})()`;
 
 export interface Timeline { full?: boolean; entries?: [string, string][] }
 
