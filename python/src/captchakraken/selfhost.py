@@ -18,6 +18,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import venv
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,8 +88,9 @@ class Model:
     gguf: str = ""
     gguf_quant: str = "Q4_K_M"
     processor_repo: str = ""
-    # The folder of a gated repo that holds a package: a training on top of public weights, with the code that
-    # reads its answers. Its package.json names those weights, so nothing here has to.
+    # The archive in a gated repo that holds a package: a training on top of public weights, with the code that
+    # reads its answers. Its package.json names those weights, so nothing here has to. One archive, because the
+    # Hub shows a gated repo's file names to everyone.
     package: str = ""
     min_ram_gb: int = 0
 
@@ -113,7 +115,7 @@ MODELS = (
           gguf="CaptchaKraken/TwilightV2-2B-GGUF"),
     Model("CaptchaKraken/MidnightV2-4B", "Midnight V2 4B", "the same model at full precision", 9.1, 16,
           gguf="CaptchaKraken/MidnightV2-4B-GGUF", gguf_quant="BF16"),
-    Model(ABYSS_V3, "Abyss V3", "our most accurate model", 37.7, 8, aliases=("abyss",), package="llamacpp",
+    Model(ABYSS_V3, "Abyss V3", "our most accurate model", 37.7, 8, aliases=("abyss",), package="abyss-v3-llamacpp.tar",
           min_ram_gb=32),
     # Unlisted: the Abyss Licence covers V3 now, so only accounts that already have access to V2 can fetch it.
     Model("CaptchaKraken/AbyssV2-q4", "Abyss V2 Q4", "the previous Abyss", 3.8, 8, listed=False),
@@ -661,6 +663,14 @@ def _disk_check(model: Model) -> None:
         raise RuntimeError(f"This needs about {needed:.0f} GB of disk and {where} has {free_gb:.0f} GB free.")
 
 
+def _unpack(archive: Path) -> str:
+    folder = config.state_dir() / "packages" / archive.stem
+    shutil.rmtree(folder, ignore_errors=True)
+    with tarfile.open(archive) as tar:
+        tar.extractall(folder, filter="data")
+    return str(folder)
+
+
 def _package_base(python: Path, package: Path, gpu: Gpu) -> dict:
     """The public weights a package builds on, at the revision it was tested with, and what its code imports."""
     wanted = json.loads((package / "package.json").read_text())
@@ -692,7 +702,7 @@ def install(choice: Choice, saved: dict) -> dict:
 
     _step(f"Downloading {choice.model.title}")
     if choice.model.package:
-        model_path = download(python, choice.model.repo, choice.model.package)
+        model_path = _unpack(Path(download(python, choice.model.repo, patterns=[choice.model.package])) / choice.model.package)
         llama.update(_package_base(python, Path(model_path), choice.gpu))
     elif engine == LLAMACPP:
         model_path = download(python, choice.model.gguf, patterns=gguf_patterns(choice.model))
@@ -853,8 +863,7 @@ def fetch(*, yes: bool = False, model: Optional[str] = None, gpu: Optional[int] 
         if choice.model.licensed:
             # A sign-in, not a choice: asked for whenever there is a terminal, --yes or not.
             ensure_access(choice.model.repo, interactive=interactive, access=choice.model.access,
-                          subfolder=choice.model.subfolder or choice.model.package,
-                          probe="package.json" if choice.model.package else "config.json")
+                          subfolder=choice.model.subfolder, probe=choice.model.package or "config.json")
         values = install(choice, saved)
     except Cancelled:
         print("Cancelled. Nothing was changed.")

@@ -4,6 +4,7 @@ import json
 import os
 import stat
 import sys
+import tarfile
 import types
 from pathlib import Path
 
@@ -78,14 +79,16 @@ def test_a_machine_too_small_for_v3_is_told_what_is_missing(monkeypatch):
 
 @pytest.mark.parametrize("total_mib, in_ram", [(16_303, True), (48_000, False)])
 def test_v3_installs_its_package_and_the_weights_it_names(tmp_path, monkeypatch, total_mib, in_ram):
-    package, base, ran = tmp_path / "package", tmp_path / "base", []
-    package.mkdir()
-    (package / "package.json").write_text(json.dumps(
+    snapshot, base, ran = tmp_path / "snapshot", tmp_path / "base", []
+    snapshot.mkdir()
+    (tmp_path / "package.json").write_text(json.dumps(
         {"base": {"repo": "a/b", "revision": "abc", "files": ["q4/one.gguf", "q4/two.gguf"]}, "requires": ["some==1"]}))
+    with tarfile.open(snapshot / V3.package, "w") as tar:
+        tar.add(tmp_path / "package.json", "package.json")
 
     def download(python, repo, subfolder="", patterns=()):
         ran.append((repo, subfolder, list(patterns)))
-        return str(package if repo == V3.repo else base)
+        return str(snapshot if repo == V3.repo else base)
     monkeypatch.setenv("CAPTCHA_KRAKEN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setattr(selfhost, "download", download)
     monkeypatch.setattr(selfhost.subprocess, "run", lambda cmd, **k: ran.append(cmd[-1]))
@@ -99,10 +102,10 @@ def test_v3_installs_its_package_and_the_weights_it_names(tmp_path, monkeypatch,
     monkeypatch.setattr("captchakraken.demo", sys.modules["captchakraken.demo"], raising=False)
     gpu = GPU._replace(total_mib=total_mib, pci="0000:01:00.0")
     selfhost.install(selfhost.Choice(V3, gpu, selfhost.ALWAYS_ON, selfhost.LLAMACPP), {})
-    assert ran == [(V3.repo, "llamacpp", []), "some==1", ("a/b@abc", "", ["q4/one.gguf", "q4/two.gguf"])]
+    assert ran == [(V3.repo, "", [V3.package]), "some==1", ("a/b@abc", "", ["q4/one.gguf", "q4/two.gguf"])]
     command = selfhost.server_manager.build_serve_command()
     assert command[command.index("--base") + 1] == str(base / "q4/one.gguf")
-    assert command[command.index("--model") + 1] == str(package)
+    assert command[command.index("--model") + 1] == str(tmp_path / "state/packages/abyss-v3-llamacpp")
     assert ("--experts-in-ram" in command) is in_ram
     selfhost.config.selfhost.cache_clear()
 

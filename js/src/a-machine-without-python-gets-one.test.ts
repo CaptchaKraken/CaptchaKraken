@@ -17,7 +17,8 @@ function setUp(newEnough: boolean): string[] {
     fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   };
   const makeVenv = `for a; do v=$a; done; mkdir -p "$v/bin"; printf '#!/bin/sh\\necho "venv $*" >> ${log}\\n' > "$v/bin/python"; chmod +x "$v/bin/python"`;
-  script(path.join(bin, 'python3'), `[ "$1" = -c ] && exit ${newEnough ? 0 : 1}\necho "python3 $*" >> ${log}\n${makeVenv}`);
+  // `python` too: a machine may have a real one further down the PATH.
+  for (const name of ['python3', 'python']) script(path.join(bin, name), `[ "$1" = -c ] && exit ${newEnough ? 0 : 1}\necho "python3 $*" >> ${log}\n${makeVenv}`);
   const uv = /const UV_VERSION = '([^']+)'/.exec(fs.readFileSync(SETUP, 'utf8'))![1];
   script(path.join(state, `uv-${uv}`, 'uv'), `echo "uv $*" >> ${log}\n${makeVenv}`);
   fs.mkdirSync(path.join(pkg, 'scripts'), { recursive: true });
