@@ -88,6 +88,17 @@ def _yidun_check(body: str) -> Optional[Verdict]:
     return {True: Verdict.ACCEPTED, False: Verdict.REJECTED}.get(result) if isinstance(result, bool) else None
 
 
+def _dingxiang_check(body: str) -> Optional[Verdict]:
+    """`{"success": true, "token": ...}` when taken. A refusal is `{"success": false, "msg": "二次验证"}`, a second puzzle:
+    the card is gone for a moment before it comes, which read as a solve."""
+    data = _json(body)
+    if not isinstance(data, dict):
+        return None
+    if data.get("success") is True and data.get("token"):
+        return Verdict.ACCEPTED
+    return Verdict.REJECTED if data.get("success") is False else None
+
+
 def _arkose_answer(body: str) -> Optional[Verdict]:
     """`solved: true` when taken; `solved: false` with `time_end` set when the session ended refused."""
     data = _json(body)
@@ -120,6 +131,7 @@ VERDICT_ENDPOINTS: Mapping[Vendor, Sequence[VerdictEndpoint]] = {
                      VerdictEndpoint("geetest.com/load", _url_only)),
     Vendor.TENCENT: (VerdictEndpoint("/cap_union_new_verify", _tencent_ticket),),
     Vendor.YIDUN: (VerdictEndpoint("dun.163.com/api/v3/check", _yidun_check),),
+    Vendor.DINGXIANG: (VerdictEndpoint("dingxiang-inc.com/api/v", _dingxiang_check),),
     # Sites serve this from their own hostnames, so the path is what identifies it.
     Vendor.FUNCAPTCHA: (VerdictEndpoint("/fc/ca/", _arkose_answer),),
 }
@@ -152,11 +164,9 @@ _GEETEST_STILL = frozenset({"slide", "icon", "nine", "match", "winlinze"})
 
 
 def _media_moves(content_type: str, _body: str) -> Optional[bool]:
-    # A GIF may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
+    # A GIF or a WebP may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
     kind = content_type.split(";", 1)[0].strip().lower()
-    if kind == "image/gif":
-        return None
-    return {"video": True, "image": False}.get(kind.split("/", 1)[0])
+    return True if kind.startswith("video/") else False if kind in ("image/jpeg", "image/png") else None
 
 
 def _cybersiara_board_moves(_content_type: str, body: str) -> Optional[bool]:
@@ -202,8 +212,12 @@ TIMELINE_JS = """() => {
 }"""
 
 
-def _hcaptcha_tip_moves(initiator: str, _url: str) -> Optional[bool]:
-    return True if initiator in ("video", "audio", "source") else False if initiator == "img" else None
+def _hcaptcha_tip_moves(initiator: str, url: str) -> Optional[bool]:
+    if initiator in ("video", "audio", "source"):
+        return True
+    # An img may be a GIF or a WebP that moves: only a file that cannot is a still, and the film decides the rest.
+    still = initiator == "img" and url.lower().split("?", 1)[0].endswith((".jpg", ".jpeg", ".png"))
+    return False if still else None
 
 
 def _geetest_path_moves(_initiator: str, url: str) -> Optional[bool]:

@@ -264,7 +264,7 @@ browser and the tab open with nothing cleared.
 | From | Call |
 |---|---|
 | An MCP client | `solve_captcha` with `cdp_url`, plus `url_contains` when several tabs are open |
-| A shell | `npx -y -p captchakraken@5.4.0 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
+| A shell | `npx -y -p captchakraken@5.4.1 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
 | TypeScript | `solveOverCdp(cdpUrl, { urlContains })`, with `playwright-core` installed |
 | Python | `solve_over_cdp(cdp_url, url_contains)`, after `pip install "captchakraken[attach]"` |
 
@@ -327,7 +327,7 @@ five, so catch it last or it swallows them:
 
 | Error | Meaning | Do |
 |---|---|---|
-| `NoCaptchaFoundError` | No interactive widget appeared within `detection_timeout_ms` (15 s) — reCAPTCHA v3 / invisible, or one that only triggers on user action | Continue — this is not a failure |
+| `NoCaptchaFoundError` | No interactive widget appeared within `detection_timeout_ms` (15 s) — reCAPTCHA v3 / invisible, one that only triggers on user action, or a custom captcha the solver does not know | Continue — this is not a failure |
 | `VendorBlockedError` | The vendor refused to serve this client at all (rate-limited, or its try-again-later screen) | Stop; a retry from the same browser and network will be refused too |
 | `UnsupportedChallengeError` | The model had no usable answer on every round until `max_solve_loops` ran out | Skip, or retry to get a different puzzle |
 | `AnimatedChallengeError` | An animated challenge could not be **recorded** (the element refuses to screenshot, or the recording decodes to nothing) | Retry |
@@ -399,16 +399,20 @@ client unless you have a reason not to.
   [docs/benchmarks.md](./docs/benchmarks.md): the end-to-end browser runs (each
   puzzle driven on the vendor's own demo page, quoted as counts rather than
   percentages, with the date and the model beside them) and the per-puzzle
-  static-image rates over held-out real captures. Quote those or quote nothing.
+  static-image rates over held-out real captures. The one
+  exception is the model table in the [README](./README.md#models), which carries
+  the summary scores from <https://captchakraken.com/benchmarks>. Quote those or
+  quote nothing.
   Do not convert a count into a percentage, and do not read a static-image rate
   as a promise about a browser — the page says why they differ.
-- **Midnight V2 4B Q4 is the default self-hosted and hosted model.** The v2
-  weights are downloadable under LGPL-3.0-only. Older clients keep using their
+- **Midnight V2 4B Q4 is the self-hosted default; the hosted API answers with
+  Abyss V3.** The Sunlight, Twilight and Midnight weights are downloadable under
+  LGPL-3.0-only; Abyss is proprietary. Older clients keep using their
   registered chat-completion model because the protocols are not interchangeable.
 - **Never print an API key** into a transcript, a log, or a commit. Use the MCP
   flow, which writes it to disk instead.
 - **Do not commit `~/.captchakraken/selfhost.json`.** It holds a key.
-- **Respect the license.** CaptchaKraken and all its models are LGPL-3.0-only;
+- **Respect the license.** CaptchaKraken and its public models are LGPL-3.0-only;
   commercial use and integration are permitted under those terms. See
   [docs/licensing.md](./docs/licensing.md).
 

@@ -79,6 +79,9 @@ def test_a_widget_that_never_draws_is_given_up_on_at_the_timeout(clock):
         solver._solve_impl(object(), 0.0, [])
     assert 15_000 <= clock.ms < 15_000 + 2 * page_solver._DETECTION_POLL_MS
     assert "no vendor captcha code loaded" in str(caught.value)
+    # reCAPTCHA v3 loads vendor code, so naming it here sent people with a custom captcha the wrong way.
+    assert "v3" not in str(caught.value)
+    assert "'A captcha the solver does not know' in docs/usage.md" in str(caught.value)
 
 
 def _message(clock: Clock, *, loaded: List[Vendor], unmatched: List[Vendor]) -> str:

@@ -84,6 +84,9 @@ class VendorSelectors:
     # Some of this vendor's click puzzles ask for an order ("click these in turn"), and the model lists those targets
     # in that order. Unset, a click's targets are a selection, pressed nearest the pointer first.
     ordered_clicks: bool = False
+    # A slide board has holes the piece was not cut from. The answer's hole is checked against the piece's own picture
+    # before the handle is taken there, and the hole that shows the same picture is used when they disagree.
+    decoy_holes: bool = False
     # On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.
     busy: Sequence[str] = ()
 
@@ -138,7 +141,7 @@ def _entry(where: str, raw: Any, hosts_required: bool = True) -> VendorSelectors
             if value is not None and not isinstance(value, str):
                 raise SelectorConfigError(f"{at}: must be one selector string")
             kw[key] = value
-        elif key in ("hold_completes", "stills_only", "ordered_clicks"):
+        elif key in ("hold_completes", "stills_only", "ordered_clicks", "decoy_holes"):
             if not isinstance(value, bool):
                 raise SelectorConfigError(f"{at}: must be true or false")
             kw[key] = value
@@ -223,12 +226,14 @@ DEFAULT_CONFIG: SelectorConfig = load_config()
 #: Every vendor's entry, in detection order, as the default config gives it.
 SELECTORS: Mapping[Vendor, VendorSelectors] = DEFAULT_CONFIG.vendors
 
-_LOWER = "translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
+_LOWER = "translate({}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
 
 
 def submit_by_text(text: str) -> str:
-    """`.//` keeps the xpath relative so a host-page widget cannot reach the form's own submit."""
-    return f"xpath=.//button[contains({_LOWER}, '{text}')] | .//div[@role=\"button\" and contains({_LOWER}, '{text}')]"
+    """`.//` keeps the xpath relative so a host-page widget cannot reach the form's own submit. A button may carry its
+    name in `aria-label` alone (Prosopo's Next has no text); that has to be the whole label, not a word in it."""
+    named = f"contains({_LOWER.format('.')}, '{text}') or {_LOWER.format('@aria-label')}='{text}'"
+    return f'xpath=.//button[{named}] | .//div[@role="button" and ({named})]'
 
 
 class WidgetProbe(NamedTuple):

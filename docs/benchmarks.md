@@ -132,10 +132,11 @@ Abyss is ahead by ten points or more on **2** of the 18 types and behind by five
 
 ## Which model the hosted API serves
 
-The current client and hosted API use **Midnight V2 4B Q4**, whose weights are
-public under LGPL-3.0-only. The measurements above are historical results for
-the earlier models named in each table, not measurements of Midnight V2. See
-[licensing.md](./licensing.md).
+The hosted API answers the current client with **Abyss V3**. The self-hosted
+default is **Midnight V2 4B Q4**, whose weights are public under LGPL-3.0-only
+(see [licensing.md](./licensing.md)). The measurements above are historical
+results for the earlier models named in each table. Current results for every
+model are at [captchakraken.com/benchmarks](https://captchakraken.com/benchmarks).
 
 ---
 

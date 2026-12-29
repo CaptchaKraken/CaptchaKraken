@@ -3,6 +3,68 @@
 All notable changes to CaptchaKraken are documented here. This project follows
 semantic versioning; v2 is a major, **breaking** release.
 
+## [Unreleased]
+
+### Changed
+
+- `captchakraken fetch abyss` says how to install Abyss V3, which ships as its
+  own package. It used to install Abyss V2, which the Abyss Licence no longer
+  covers. Abyss V2 is out of the menu; an account that has access to it can still
+  fetch it by its full name.
+
+### Fixed
+
+- **A moving board that blanks for a moment is filmed to its last screen.**
+  GeeTest's board goes blank between screens now and then. The blank counted as
+  a screen of its own, so "board, blank, board" ended the film before the screen
+  with the answer had been shown.
+- **A still board opened before `solve()` is answered at once (JavaScript).**
+  The check that asks the page how its board was dealt was sent as text and never
+  run, so such a board was filmed for four seconds first. The pixel-ratio check
+  of the touch driver had the same mistake.
+- **A refused DingXiang answer is no longer reported as solved.** DingXiang takes
+  its card away for a moment before it asks a second puzzle, and the empty page
+  was read as a solve. Its server's own answer is read now.
+- **Only a JPEG or a PNG is taken for a still board.** An animated GIF or WebP
+  could be, and would then not have been filmed.
+- **Prosopo and Yandex are read and sent again.** Prosopo renamed its page
+  elements and names its Next button by label only. Yandex's puzzle frame covers
+  the whole page, so the picture of it was mostly empty; the card inside it is
+  read now.
+- **An accepted MTCaptcha is seen as solved.** The code was typed and accepted,
+  but the field MTCaptcha fills on a pass was not read, so it was typed again
+  until the solve failed.
+- **The mouse keeps its own pace in a slow browser.** Every point of the path was
+  sent and waited for, so a browser that needs longer per move than the 5 ms
+  between points stretched the whole movement, by a third in Camoucat and by more
+  on a busy machine. The mouse now goes on to where it should be by then, still
+  without a jump.
+
+## [5.4.1] - 2026-12-26
+
+### Changed
+
+- `NoCaptchaFoundError` on a page with no vendor's captcha code no longer blames
+  reCAPTCHA v3. It says a captcha you can see there is a custom one, and points
+  to "A captcha the solver does not know" in `docs/usage.md`.
+
+### Fixed
+
+- **GeeTest slides no longer land on a decoy hole.** GeeTest darkens two holes
+  the piece was not cut from, and an answer could name one of them. It is now
+  checked against the picture on the piece before the slide. The check runs once
+  per slide and is on for vendors marked `decoy_holes` in the selector config. It
+  covers every model, the self-hosted v2 and v1.2 ones included, and is a stopgap
+  until they all tell the holes apart by themselves.
+- **A slide no longer swings to the end of its track.** The mouse path
+  overshoots as a hand does, and on some long slides that carried the handle to
+  the end of the track, where GeeTest submits it. It still overshoots, but by no
+  more than the track has room for.
+- **A slide looks for its piece once.** It was found again on every look, 0.3 to
+  0.6s each time on a busy machine.
+- **Python: a slider board is no longer filmed after a miss.** The new board was
+  recorded for 4s to see whether it moved. It does not.
+
 ## [5.4.0] - 2026-12-24
 
 ### Added

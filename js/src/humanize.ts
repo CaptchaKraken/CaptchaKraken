@@ -10,6 +10,8 @@
  * cursory-js); the one-pixel tap wobble is ours, because a motionless tap is a synthetic one.
  */
 
+export const PIXEL_RATIO_JS = 'window.devicePixelRatio';
+
 import type { ViewportSize, Page, PlaywrightElementHandle } from './playwright-types.js';
 import { generateProfile, generateRandomSeed, makeRng, planMove, planType } from '@jwriter20/myuri';
 import type { MyuriSettings, Rng } from '@jwriter20/myuri';
@@ -82,6 +84,16 @@ function tame(points: Point[], start: Point, end: Point): Point[] {
   return points.map((p, i) => [near[i][0] + (p[0] - near[i][0]) * k, near[i][1] + (p[1] - near[i][1]) * k] as Point);
 }
 
+/** The path with its overshoot scaled so the furthest sample is at most `room` past `end`; the swing to the side is kept. */
+function within(points: Point[], start: Point, end: Point, room: number): Point[] {
+  const dx = end[0] - start[0], dy = end[1] - start[1], length = Math.hypot(dx, dy);
+  const past = points.map((p) => Math.max(0, ((p[0] - end[0]) * dx + (p[1] - end[1]) * dy) / length));
+  const most = Math.max(...past);
+  if (most <= room) return points;
+  const cut = (1 - Math.max(0, room) / most) / length;
+  return points.map((p, i) => [p[0] - past[i] * cut * dx, p[1] - past[i] * cut * dy] as Point);
+}
+
 /** Fill every gap wider than one mouse report with evenly timed samples along it. */
 function densify(points: Point[], timings: number[]): [Point[], number[]] {
   const outP: Point[] = points.slice(0, 1), outT = timings.slice(0, 1);
@@ -146,12 +158,14 @@ export class Motion {
 }
 
 /** myuri's human movement from `start` to `end`, held near the line between them and sampled at least once per
- * mouse report; timings are cumulative ms. */
-export function trajectory(start: Point, end: Point, motion: Motion = new Motion()): [Point[], number[]] {
+ * mouse report; timings are cumulative ms. A path overshoots `end` now and then, as a hand does; `room` is the most it
+ * may, in px, and undefined leaves it as drawn. */
+export function trajectory(start: Point, end: Point, motion: Motion = new Motion(), room?: number): [Point[], number[]] {
   const s: Point = [Number(start[0]), Number(start[1])], e: Point = [Number(end[0]), Number(end[1])];
   if (samePoint(s, e)) return [[e], [0]];
   const planned = planMove({ x: s[0], y: s[1] }, { x: e[0], y: e[1] }, motion.rng, { settings: motion.settings });
-  const points = tame([s, ...planned.map((q) => [Number(q.x), Number(q.y)] as Point)], s, e);
+  let points = tame([s, ...planned.map((q) => [Number(q.x), Number(q.y)] as Point)], s, e);
+  if (room !== undefined) points = within(points, s, e, room);
   points[points.length - 1] = e;
   return densify(points, [0, ...planned.map((q) => Number(q.t))]);
 }
@@ -196,6 +210,8 @@ export interface Humanizer {
   /** False on a device with no resting cursor; switches off every hover-for-realism behaviour. */
   readonly hovers: boolean;
   at: Point;
+  /** How far past its target a move may swing, in px; undefined is as far as the hand would. Set by a slide, whose track ends. */
+  room?: number;
   reset(page: Page): Promise<void>;
   move(page: Page, to: Point): Promise<void>;
   /** A pixel of wander while held; a humanizer without it drifts with `move`. */
@@ -215,6 +231,7 @@ export abstract class BaseHumanizer implements Humanizer {
   abstract readonly hovers: boolean;
   protected abstract readonly pauses: PauseTable;
   at: Point;
+  room?: number;
   readonly motion: Motion;
 
   constructor(start: Point = [0, 0], motion?: Motion) {
@@ -349,9 +366,12 @@ export class MouseHumanizer extends BaseHumanizer {
     if (samePoint(this.at, to)) return;
     this.browserDrawsPath ??= await this.measureBrowserPath(page, to);
     if (this.browserDrawsPath) return this.drift(page, await this.clamp(page, to));
-    const [points, timings] = trajectory(this.at, to, this.motion);
+    const [points, timings] = trajectory(this.at, to, this.motion, this.room);
     const startTime = Date.now();
     for (let i = 0; i < points.length; i++) {
+      // A browser slower than the path would stretch it: go on to the point due by now, within one mouse step.
+      while (i + 1 < points.length && startTime + timings[i + 1] <= Date.now()
+        && Math.hypot(points[i + 1][0] - this.at[0], points[i + 1][1] - this.at[1]) <= MAX_EVENT_STEP_PX) i++;
       const [cx, cy] = await this.clamp(page, points[i]);
       try {
         await page.mouse.move(cx, cy);
@@ -477,7 +497,7 @@ export class AppiumTouchBackend implements TouchBackend {
     if (this.scaleGiven || !this.page) return;
     let dpr: number;
     try {
-      dpr = Number(await (this.page as any).evaluate('() => window.devicePixelRatio'));
+      dpr = Number(await (this.page as any).evaluate(PIXEL_RATIO_JS));
     } catch { return; }
     if (!Number.isFinite(dpr) || Math.abs(dpr - 1) < 1e-6) return;
     throw new Error(
@@ -594,7 +614,7 @@ export class MobileHumanizer extends BaseHumanizer {
   async move(page: Page, to: Point): Promise<void> {
     const dest: Point = [Number(to[0]), Number(to[1])];
     if (this.down) {
-      const [points, timings] = trajectory(this.at, dest, this.motion);
+      const [points, timings] = trajectory(this.at, dest, this.motion, this.room);
       await (await this.touch(page)).move(points.map(([x, y], i) => [x, y, timings[i] - (i ? timings[i - 1] : 0)]));
     }
     this.at = dest;

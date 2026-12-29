@@ -87,7 +87,8 @@ def slide_step(req: dict) -> dict:
         return step(req["first"], req["probe"], req["current"], probe_s=req["probe_s"], s=req["s"],
                     goal=pt(req["goal"]), seed=pt(req.get("seed")), handle=pt(req.get("handle")),
                     bounds=tuple(req["bounds"]) if req.get("bounds") else None,
-                    history=req.get("history") or (), tol=float(req.get("tol") or 2.0))
+                    history=req.get("history") or (), tol=float(req.get("tol") or 2.0),
+                    decoys=bool(req.get("decoys")))
     except TrackingError as e:
         return {"error": str(e)}
 
@@ -392,9 +393,9 @@ def _fetch_setup(args):
     parser = argparse.ArgumentParser(prog="captchakraken fetch",
                                      description="Choose a model, a GPU, an engine and a startup mode, then install and start it.")
     parser.add_argument("name", nargs="?", default=None,
-                        help="set up this model with the defaults, e.g. `abyss` (needs an Abyss Licence)")
+                        help="set up this model with the defaults, e.g. `TwilightV2-2B`; `abyss` says how to install Abyss V3")
     parser.add_argument("--yes", "-y", action="store_true", help="ask nothing: previous choices, then the defaults")
-    parser.add_argument("--model", default=None, help="with --yes: abyss, " + ", ".join(
+    parser.add_argument("--model", default=None, help="with --yes: " + ", ".join(
         m.repo.split("/")[-1] for m in selfhost.listed_models()))
     parser.add_argument("--gpu", type=int, default=None, help="with --yes: the nvidia-smi GPU index")
     parser.add_argument("--startup", default=None, choices=[selfhost.ALWAYS_ON, selfhost.FIRST_SOLVE],

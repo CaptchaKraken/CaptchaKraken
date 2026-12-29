@@ -78,6 +78,16 @@ const yidunCheck = (body: string): Verdict | null => {
   return result === true ? Verdict.ACCEPTED : result === false ? Verdict.REJECTED : null;
 };
 
+/**
+ * `{"success": true, "token": ...}` when taken. A refusal is `{"success": false, "msg": "二次验证"}`, a second puzzle:
+ * the card is gone for a moment before it comes, which read as a solve.
+ */
+const dingxiangCheck = (body: string): Verdict | null => {
+  const data = parse(body) as { success?: unknown; token?: unknown } | null;
+  if (data?.success === true && data.token) return Verdict.ACCEPTED;
+  return data?.success === false ? Verdict.REJECTED : null;
+};
+
 /** `solved: true` when taken; `solved: false` with `time_end` set when the session ended refused. */
 const arkoseAnswer = (body: string): Verdict | null => {
   const data = parse(body) as { solved?: unknown; time_end?: unknown } | null;
@@ -110,6 +120,7 @@ export const VERDICT_ENDPOINTS: Partial<Record<Vendor, readonly VerdictEndpoint[
   ],
   [Vendor.TENCENT]: [{ marker: '/cap_union_new_verify', read: tencentTicket }],
   [Vendor.YIDUN]: [{ marker: 'dun.163.com/api/v3/check', read: yidunCheck }],
+  [Vendor.DINGXIANG]: [{ marker: 'dingxiang-inc.com/api/v', read: dingxiangCheck }],
   // Sites serve this from their own hostnames, so the path is what identifies it.
   [Vendor.FUNCAPTCHA]: [{ marker: '/fc/ca/', read: arkoseAnswer }],
 };
@@ -138,11 +149,9 @@ const GEETEST_MOVING = new Set(['svg_icon', 'svg_seed']);
 const GEETEST_STILL = new Set(['slide', 'icon', 'nine', 'match', 'winlinze']);
 
 const mediaMoves = (contentType: string): boolean | null => {
-  // A GIF may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
+  // A GIF or a WebP may move, so it says nothing either way; every still hCaptcha board measured was a jpeg or a png.
   const type = contentType.split(';', 1)[0].trim().toLowerCase();
-  if (type === 'image/gif') return null;
-  const kind = type.split('/', 1)[0];
-  return kind === 'video' ? true : kind === 'image' ? false : null;
+  return type.startsWith('video/') ? true : type === 'image/jpeg' || type === 'image/png' ? false : null;
 };
 
 // GenerateCaptcha names the board's file in HtmlFormate; every one measured (4 deals) was a GIF that moved.
@@ -181,17 +190,19 @@ export const MOTION_SIGNALS: Partial<Record<Vendor, readonly MotionSignal[]>> = 
 // latest deal may be missing) says nothing. Measured 2026-11-14: GeeTest's board files sit under
 // static.geetest.com/captcha_v4/policy/<id>/<captcha_type>/, hCaptcha's under /tip/ loaded by an img, CyberSiara's as
 // a GIF under embed.mycybersiara.com/CyberSiara/.
-export const TIMELINE_JS = `() => {
+export const TIMELINE_JS = `(() => {
   const all = performance.getEntriesByType('resource');
   return {full: all.length >= 250, entries: all.map(e => [e.initiatorType, e.name])};
-}`;
+})()`;
 
 export interface Timeline { full?: boolean; entries?: [string, string][] }
 
 interface TimelineBoard { deal: string; board: string; read: (initiator: string, url: string) => boolean | null }
 
-const hcaptchaTipMoves = (initiator: string): boolean | null =>
-  ['video', 'audio', 'source'].includes(initiator) ? true : initiator === 'img' ? false : null;
+// An img may be a GIF or a WebP that moves: only a file that cannot is a still, and the film decides the rest.
+const hcaptchaTipMoves = (initiator: string, url: string): boolean | null =>
+  ['video', 'audio', 'source'].includes(initiator) ? true
+    : initiator === 'img' && /\.(jpe?g|png)$/i.test(url.split('?', 1)[0]) ? false : null;
 
 const geetestPathMoves = (_initiator: string, url: string): boolean | null => {
   const kind = url.split('captcha_v4/policy/').slice(-1)[0].split('/')[1];

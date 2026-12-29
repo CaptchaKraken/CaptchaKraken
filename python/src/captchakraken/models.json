@@ -189,7 +189,7 @@
         "min": 4096,
         "max": 518400
       },
-      "note": "Abyss V2, the licensed pointer model, at Q4: the checkpoint `captchakraken fetch abyss` installs. Same architecture, heads and pixel band as Midnight V2 4B Q4, so it is served the same way. Its repo is gated and open to Abyss Licence holders."
+      "note": "Abyss V2, the previous licensed pointer model, at Q4. Same architecture, heads and pixel band as Midnight V2 4B Q4, so it is served the same way. Its repo is gated; the Abyss Licence covers Abyss V3, not this."
     },
     "CaptchaKraken/AbyssV2": {
       "availability": "licensed",

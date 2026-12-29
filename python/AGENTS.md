@@ -125,10 +125,11 @@ generation and the weights drift apart.
 - **Never print an API key** into a transcript, a log, or a commit. Use
   `create_api_key`, which writes it to disk instead. `~/.captchakraken/selfhost.json`
   and `.env` hold keys and are never committed.
-- **Midnight V2 4B Q4 is the default self-hosted and hosted model.** The v2
-  weights are downloadable under LGPL-3.0-only. Older clients keep using their
+- **Midnight V2 4B Q4 is the self-hosted default; the hosted API answers with
+  Abyss V3.** The Sunlight, Twilight and Midnight weights are downloadable under
+  LGPL-3.0-only; Abyss is proprietary. Older clients keep using their
   registered chat-completion model because the protocols are not interchangeable.
-- **Respect the licence.** CaptchaKraken and all its models are LGPL-3.0-only;
+- **Respect the licence.** CaptchaKraken and its public models are LGPL-3.0-only;
   commercial use and integration are permitted under those terms. See
   [LICENSE](./LICENSE) and
   [docs/licensing.md](https://github.com/CaptchaKraken/CaptchaKraken/blob/main/docs/licensing.md).

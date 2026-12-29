@@ -13,8 +13,8 @@ from PIL import Image
 from slide_boards import CarriedBoard, DiscBoard, JigsawBoard
 
 from captchakraken.action_types import DragAction, SlideAction
-from captchakraken.page_solver import PageSolver, PageSolverConfig
-from captchakraken.selectors import PIECE_SELECTORS, SLIDER_HANDLE_SELECTORS
+from captchakraken.page_solver import SLIDE_END_MARGIN_PX, PageSolver, PageSolverConfig, _slide_room
+from captchakraken.selectors import PIECE_SELECTORS, SLIDER_HANDLE_SELECTORS, Vendor
 
 ORIGIN = (100.0, 60.0)    # where the widget sits on the page, in CSS pixels
 
@@ -214,3 +214,71 @@ def test_a_handle_at_the_end_of_its_track_is_let_go_not_pushed_past_it():
     pointer, s = _run(board, _slide(board, (x, y), (x + 117.0, y)))
     assert (pointer.presses, pointer.releases) == (1, 1)
     assert s[0] <= 120.0, f"pushed {s[0]:.0f}px past the press for a handle that stops at {board.stop:.0f}px"
+
+
+def test_a_geetest_slide_answered_on_a_decoy_is_released_on_the_true_slot():
+    board = JigsawBoard(holes=(((-95, 0), 20), ((-40, 62), 0)))
+    solver, pointer, box, scope, travel = _rig(board)
+
+    def around(p, r=4.0):
+        return [(p[0] - r) / board.w, (p[1] - r) / board.h, (p[0] + r) / board.w, (p[1] + r) / board.h]
+
+    action = {"handle_bounding_box": around(board.handle()), "source_bounding_box": around(board.centre()),
+              "target_bounding_box": around((board.goal[0] - 95, board.goal[1]))}
+    solver._press_point = lambda _scope, _box, handle, *_: handle
+    solver._execute_slide(None, None, scope, action, box, "geetest")
+    assert board.centre(travel())[0] == pytest.approx(board.goal[0], abs=2.5)
+    assert solver._slid_on_board          # and the next board is asked at once, not filmed as if it might move
+    solver._fresh_board()
+    assert not solver._slid_on_board
+
+
+@pytest.mark.parametrize("width,handle_x,travel,room", [
+    (340, 58, 100, 124 - SLIDE_END_MARGIN_PX),    # a slot mid-track leaves the hand free to swing past it
+    (340, 58, 218, 0),                            # a slot at the end of the track leaves it none
+    (340, 282, -100, 124 - SLIDE_END_MARGIN_PX),  # the same track run from the right
+    (340, 170, 50, 0),                            # a handle that rests mid-widget says nothing of where its track ends
+])
+def test_a_slide_may_overshoot_only_where_its_track_has_room(width, handle_x, travel, room):
+    assert _slide_room(width, handle_x, travel * 2, 2.0) == room
+
+
+def test_a_carried_piece_swings_as_a_hand_does():
+    assert _slide_room(340, 58, (40.0, 12.0), 1.0) is None
+
+
+def test_the_room_is_set_while_sliding_and_gone_after():
+    board = JigsawBoard(ratio=1.0)
+    solver, pointer, box, scope, _ = _rig(board)
+    seen, move = [], pointer.move
+    pointer.move = lambda page, xy: (seen.append(getattr(pointer, "room", None)), move(page, xy))
+    assert solver._execute_slide(None, None, scope, _slide(board, board.centre(), board.goal).model_dump(), box)
+    assert seen[0] is None and len(seen) > 2 and all(r is not None for r in seen[1:])
+    assert pointer.room is None
+
+
+_DECOYS = (((-95, 0), 20), ((-40, 62), 0))
+
+
+@pytest.mark.parametrize("board,table,off", [
+    (JigsawBoard(holes=_DECOYS), SLIDER_HANDLE_SELECTORS, (-95, 0)),
+    (JigsawBoard(holes=_DECOYS), SLIDER_HANDLE_SELECTORS, (-40, 62)),
+    (CarriedBoard(), PIECE_SELECTORS, (0, 0)),
+])
+def test_a_generation_2_slide_lands_where_a_vendor_deals_decoys(board, table, off):
+    picked = (board.goal[0] + off[0], board.goal[1] + off[1])
+    legacy = DragAction(action="drag", source_bounding_box=None, target_bounding_box=_norm(picked, board)).model_dump()
+    solver, _, box, scope, travel = _rig(board, _OneControl(board, table))
+    assert solver._execute_slide(None, None, scope, legacy, box, Vendor.GEETEST)
+    s = travel()
+    x = board.centre(0)[0] + s[0] if isinstance(s, tuple) else board.centre(s)[0]
+    assert abs(x - board.goal[0]) <= 2.0
+
+
+def test_a_slide_that_found_nothing_to_press_has_not_slid():
+    board = JigsawBoard()
+    legacy = DragAction(action="drag", source_bounding_box=None, target_bounding_box=_norm(board.goal, board)).model_dump()
+    solver, _, box, scope, _ = _rig(board)
+    solver._slid_on_board = False
+    assert not solver._execute_slide(None, None, scope, legacy, box)
+    assert not solver._slid_on_board

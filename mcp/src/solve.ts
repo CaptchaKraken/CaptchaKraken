@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { win32 } from 'node:path';
 
 /** The release of the `captchakraken` client that `solve_captcha` runs. A test holds it to js/package.json. */
-export const SOLVER_VERSION = '5.4.0';
+export const SOLVER_VERSION = '5.4.1';
 /** Playwright's protocol client, which attaches to the caller's browser. It ships no browser. */
 export const PLAYWRIGHT_CORE_VERSION = '1.66.0';
 

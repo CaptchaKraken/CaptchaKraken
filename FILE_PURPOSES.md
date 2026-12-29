@@ -109,6 +109,7 @@ answers with a frame number the driver then waits for on screen.
 | `docs/assets/logo-light.svg` | Logo for light backgrounds; the root README's default. |
 | `docs/assets/logo-dark.svg` | Logo for dark backgrounds, picked by `prefers-color-scheme`. |
 | `docs/assets/logo-card.png` | Square raster logo, used by the npm, PyPI and MCP package READMEs, which cannot rely on relative paths. |
+| `docs/assets/sponsors/wandersim.webp` | WanderSim's sponsor banner, shown under the root README's tagline. |
 | `docs/assets/demo/recaptcha_4x4.webp` | Animated clip of a live reCAPTCHA 4×4 tile grid solve, shown in the npm and PyPI READMEs. |
 | `docs/assets/demo/recaptcha_3x3.webp` | Animated clip of a live reCAPTCHA 3×3 tile grid solve, shown in the npm and PyPI READMEs. |
 | `docs/assets/demo/canvas_drag.webp` | Animated clip of a live Canvas drag puzzle solve, shown in the npm and PyPI READMEs. |
@@ -183,6 +184,7 @@ answers with a frame number the driver then waits for on screen.
 | File | Purpose |
 |---|---|
 | `js/src/a-band-rolls-as-far-as-the-answer-not-the-handle.test.ts` | A restore slide stops when the strip that rolls has rolled as far as the answer's two points are apart, read off the strips' background offsets: at every slope the live widget dealt, when the upper strip rolls instead of the lower, within one turn of the picture; a probe that rolls no strip goes to the pixel tracker. |
+| `js/src/a-script-sent-as-text-runs-in-a-real-browser.test.ts` | The scripts the client sends to a page as text give an answer in a real browser. |
 | `js/src/a-slide-presses-the-handle-the-page-names.test.ts` | A slide whose answered handle sits on its target, while its source sits on the handle the page names, is pressed on that handle (DataDome); a board drawn in a frame inside the widget's frame becomes the scope its Verify and Next are read from (Proton), never the host page or a sibling. |
 | `js/src/a-slider-is-shown-with-its-handle.test.ts` | A widget whose slider bar sits outside it (Yidun's panel and bar are siblings) is photographed together with the bar's track; a handle far from the widget leaves the shot alone. |
 | `js/src/index.ts` | The package's public surface, and the worked examples in its doc comments. |
@@ -246,6 +248,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-round-waits-for-the-answer-to-its-own-request.test.ts` | A solve loop does not start its next round while the page is still waiting for its server to answer what the last one did: the request log counts what the page's scripts asked after the answer began, and the outcome wait holds on it up to a ceiling. |
 | `js/src/the-last-round-is-read-before-giving-up.test.ts` | A widget that closed during the last solve loop was accepted: the loop looks once more after its last round, where every earlier round is read by the round after it. |
 | `js/src/a-missing-prompt-is-not-a-reason-to-wait.test.ts` | A readiness gate must not block on an element that is not there — a board with no `.prompt-text` paid the whole timeout, silently, per board. |
+| `js/src/an-mtcaptcha-pass-is-a-signal.test.ts` | An accepted MTCaptcha is read from the token field it fills on the host page. |
 | `js/src/geetest-accept-is-a-signal.test.ts` | GeeTest's accepted state is a banner inside the still-open panel, not a token and not an absence — reading it saves an inference per solve. |
 | `js/src/hosted-default.test.ts` | Against our own endpoint the client asks for the hosted-only model by its routing alias; against anyone else's it asks for the downloadable default. |
 | `js/src/no-progress.test.ts` | A solve that repeats itself stops instead of running the clock out. |
@@ -376,7 +379,7 @@ something every browser-driver install should pay for.
 | `python/src/captchakraken/clipvideo.py` | Turns a recorded clip into the frames a video-generation model watches, and maps the time it answers with back to the recorded frame the driver waits for. A verbatim port of the module the model was trained with. |
 | `python/src/captchakraken/humanize.py` | The Python mirror of `js/src/humanize.ts`: one pluggable object per input device. |
 | `NOTICE` | Third-party licence notices — Myuri and the Cursory it installs (LGPL), used as installed dependencies and never vendored. |
-| `python/src/captchakraken/selfhost.py` | `captchakraken fetch`: ask for a model, GPU and startup mode in the terminal (or take one by name, like `abyss`), check a licensed model's Hugging Face access before anything installs, then install the serving stack, download the weights, record the choices in `selfhost.json` and start the server. |
+| `python/src/captchakraken/selfhost.py` | `captchakraken fetch`: ask for a model, GPU and startup mode in the terminal (or take one by name), check a licensed model's Hugging Face access before anything installs, then install the serving stack, download the weights, record the choices in `selfhost.json` and start the server. `fetch abyss` only prints how to install the Abyss V3 package. |
 | `python/src/captchakraken/demo.py` | `captchakraken demo`: solve the vendors' public demo pages through whatever this install points at, from its own small browser environment. |
 | `python/src/captchakraken/server_manager.py` | Hands-off local vLLM lifecycle: start in the background and wait until healthy, run in the foreground, stop, report status, and auto-start on the first solve unless told not to. |
 | `python/src/captchakraken/updater.py` | `captchakraken fetch`: pull newer weights, upgrade the serving stack, and restart a running local server so the change takes effect. |
@@ -431,6 +434,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_capture_never_clips_the_page.py` | Every capture is one unclipped viewport screenshot cropped locally, at the page's device pixel ratio, scrolled into view once rather than per shot. |
 | `python/tests/test_a_checkbox_is_clicked_not_watched.py` | A checkbox is ticked from the DOM, or found on one capture by `find_checkbox` when the DOM cannot reach it — never polled, filmed or sent to the model. |
 | `python/tests/test_our_own_gesture_is_not_animation.py` | The pointer leaves the board before it is judged, and a board that changed only under our hover is a still board. |
+| `python/tests/test_an_mtcaptcha_pass_is_a_signal.py` | An accepted MTCaptcha is read from the token field it fills on the host page. |
 | `python/tests/test_geetest_accept_is_a_signal.py` | GeeTest's accept banner is a solve; its refuse banner, and its closed popup wrapper, are not. |
 | `python/tests/test_a_missing_prompt_is_not_a_reason_to_wait.py` | A readiness gate must not block on an element that is not there — a board with no `.prompt-text` paid the whole timeout, silently, per board. |
 | `python/tests/test_slide_tracker.py` | The slide tracker on drawn boards — a jigsaw on a track at three handle ratios, a disc turning in place, a piece the pointer carries, each with a moving handle and an animated badge — down to the mask, the sub-pixel position, the loop's convergence, HiDPI, and the cases it must refuse rather than guess. |
@@ -502,6 +506,9 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_the_vendor_says_whether_its_board_moves.py` | hCaptcha's board file type and GeeTest's `captcha_type` decide whether a board is filmed; a type nobody measured keeps the burst, and a board dealt as a video skips its settle. |
 | `python/tests/test_a_still_vendor_is_asked_at_once.py` | A vendor marked `stills_only` is asked without the 4 s burst, DataDome's pass inside its frame is a solve, and a closed widget is not polled for its whole window. |
 | `python/tests/test_a_still_board_is_not_filmed.py` | A board is only recorded when it is actually moving; filming a still picture spent the budget for nothing. |
+| `js/src/a-blank-flash-is-not-a-screen.test.ts` | A cycling board that blanks for a frame is filmed until all its screens were shown. On a real clock. |
+| `python/tests/test_a_blank_flash_is_not_a_screen.py` | The same in Python, on a virtual clock. |
+| `python/tests/test_a_button_named_only_by_its_label_is_pressed.py` | The submit search takes a button whose only name is its `aria-label`, and only when that is the whole label. |
 | `python/tests/test_a_still_burst_stops_at_the_floor.py` | A burst of a board that is not cycling stops at its floor instead of running to the ceiling, and a stalled frame drops its slot rather than bunching. Exact counts, on a virtual clock. |
 | `python/tests/virtual_clock.py` | The clock the burst tests drive `page_solver` on: sleeping advances it and nothing else does, so a frame count is about the pacing code, not the runner. |
 | `python/tests/test_a_slow_model_does_not_extend_the_burst.py` | Filming while the model is asked is only free if the camera stops at the floor rather than waiting for the answer. |
@@ -520,7 +527,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_a_frame_keeps_its_colours_and_its_pixels.py` | Frames stay BGR from disk to model, grey and movement use OpenCV's weights and threshold, and resizes reproduce OpenCV's pixels. |
 | `python/tests/test_a_reask_is_a_different_sample.py` | Re-asking a refused board must actually produce a different sample, not the same answer again. |
 | `python/tests/test_a_repeat_on_a_silent_board.py` | A repeated answer counts as a refusal only if the widget contacted its server, and one board reads as one board however its picture was captured. |
-| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss`: the licensed models are offered, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
+| `python/tests/test_fetch_abyss.py` | `captchakraken fetch abyss` says how to install Abyss V3; for a licensed model fetched by name, a Hugging Face token is asked for, checked and saved, and an account the Hub will refuse is told why before anything installs. |
 | `python/tests/test_fetch_command.py` | The `fetch` command's plan: what it would pull, upgrade and restart, without doing any of it. |
 | `python/tests/test_overlay_is_what_the_model_reads.py` | `add_overlays_to_image` is exported API and the model reads what it draws. Pins where marks land for each of the two accepted bbox forms, that the source is not overwritten when an output path is given, that the result is RGB, and that an unusable box raises instead of writing a wrong overlay. |
 | `python/tests/test_find_checkbox_rejects_what_is_not_a_checkbox.py` | The tick box of every vendor's widget is found by pixel arithmetic on real captures in a language none of its thresholds were tuned against; a ticked widget, GeeTest's selector-clicked bar, a blank page, a grid tile, a disc and an unreadable file give none; every fixture on disk is named by one of its lists. |
