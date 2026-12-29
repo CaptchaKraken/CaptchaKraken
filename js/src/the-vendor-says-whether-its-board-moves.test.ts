@@ -11,7 +11,7 @@ import { Vendor } from './kinds';
 import type { PlaywrightPage, PlaywrightResponse } from './playwright-types';
 
 const HC_DEAL = 'https://api.hcaptcha.com/getcaptcha/7fcac73c-0096-446a-9c58-c080553a6fa8?s=1';
-const HC_BOARD = 'https://imgs3.hcaptcha.com/tip/310c65b96dbc0a2f92ed212cc49e88ade109b81f71ca21795dc0ae47f048e367';
+const HC_BOARD = 'https://imgs3.hcaptcha.com/tip/310c65b96dbc0a2f92ed212cc49e88ade109b81f71ca21795dc0ae47f048e367.jpeg';
 const GT_LOAD = 'https://gcaptcha4.geetest.com/load?captcha_id=x&callback=geetest_1';
 
 function response(url: string, contentType = '', body = '', resourceType = 'image', status = 200): PlaywrightResponse {
@@ -73,8 +73,8 @@ test('a type nobody measured keeps the film', async () => {
 const siara = (board: string) => response('https://embed.mycybersiara.com/api/GenerateCaptcha/Captcha',
   'application/json; charset=utf-8', `{"HttpStatusCode":0,"Message":"success","HtmlFormate":"${board}"}`, 'xhr');
 
-test('a png board is still and a gif says nothing', async () => {
-  for (const [contentType, moves] of [['image/png', false], ['image/gif', null]] as const) {
+test('a png board is still, and a gif or a webp says nothing', async () => {
+  for (const [contentType, moves] of [['image/png', false], ['image/gif', null], ['image/webp', null]] as const) {
     const { page, send } = fakePage();
     const log = new VerdictLog(page);
     send(hcDeal(), response(HC_BOARD, contentType));
@@ -123,6 +123,13 @@ test('the listener falls back to each frame\'s timeline', async () => {
   p = timelinePage([['xmlhttprequest', 'https://embed.mycybersiara.com/api/GenerateCaptcha/Captcha'],
     ['img', 'https://embed.mycybersiara.com/CyberSiara/SiaraShield.6393.gif']]);
   assert.equal(await new VerdictLog(p.page).boardMotion(Vendor.CYBERSIARA), true);
+});
+
+test('a picture that may move is not called a still', async () => {
+  for (const [file, moves] of [['b.jpeg', false], ['b.png?x=1', false], ['b.gif', null], ['b.webp', null], ['b', null]] as const) {
+    const p = timelinePage([['xmlhttprequest', HC_DEAL], ['img', `https://imgs3.hcaptcha.com/tip/a/${file}`]]);
+    assert.equal(await new VerdictLog(p.page).boardMotion(Vendor.HCAPTCHA), moves, file);
+  }
 });
 
 test('what the network said wins over the timeline', async () => {
