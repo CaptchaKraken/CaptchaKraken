@@ -402,13 +402,14 @@ client unless you have a reason not to.
   static-image rates over held-out real captures. Quote those or quote nothing.
   Do not convert a count into a percentage, and do not read a static-image rate
   as a promise about a browser — the page says why they differ.
-- **Midnight V2 4B Q4 is the default self-hosted and hosted model.** The v2
-  weights are downloadable under LGPL-3.0-only. Older clients keep using their
+- **Midnight V2 4B Q4 is the self-hosted default; the hosted API answers with
+  Abyss V3.** The Sunlight, Twilight and Midnight weights are downloadable under
+  LGPL-3.0-only; Abyss is proprietary. Older clients keep using their
   registered chat-completion model because the protocols are not interchangeable.
 - **Never print an API key** into a transcript, a log, or a commit. Use the MCP
   flow, which writes it to disk instead.
 - **Do not commit `~/.captchakraken/selfhost.json`.** It holds a key.
-- **Respect the license.** CaptchaKraken and all its models are LGPL-3.0-only;
+- **Respect the license.** CaptchaKraken and its public models are LGPL-3.0-only;
   commercial use and integration are permitted under those terms. See
   [docs/licensing.md](./docs/licensing.md).
 

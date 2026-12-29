@@ -9,7 +9,7 @@ Where CaptchaKraken is headed. Legend: 🟢 shipped · 🟡 in progress · ⚪ p
 | 🛡️ **Stale-frame freshness guard** | 🟢 shipped | Re-checks the frame after inference and re-solves if tiles faded in mid-generation, so we never click a stale answer. See [How it works](./how-it-works.md#freshness-guard-no-acting-on-a-stale-frame). |
 | ⬇️ **Unified `fetch` command** | 🟢 shipped | `captchakraken fetch` pulls the latest weights from HF **and** upgrades vLLM in one step. See [Self-hosting → Updating](./self-hosting.md#updating). |
 | ♻️ **Per-solve solution dedup** | 🟢 shipped | Byte-identical frames are never re-sent to vLLM. |
-| ☁️ **Hosted cloud API** | 🟢 shipped | `api.captchakraken.com`. Self-serve signup with GitHub, free credits on the account, metered per inference round. Answers with **Midnight V2 4B Q4**. |
+| ☁️ **Hosted cloud API** | 🟢 shipped | `api.captchakraken.com`. Self-serve signup with GitHub, free credits on the account, metered per inference round. Answers with **Abyss V3**. |
 | 🧩 **Click / drag puzzles** | 🟢 shipped | The v2 pointer model returns pixel-space click and drag actions. |
 | 🪶 **v2 models** | 🟢 shipped | Sunlight 0.8B, Twilight 2B, and Midnight 4B in merged, LoRA, and GGUF forms. Midnight Q4 is the one-command default. All are public on [Hugging Face](https://huggingface.co/collections/CaptchaKraken/captchakraken-v2). |
 | 🎥 **Video challenge support** | 🟢 shipped | Animated challenges are clipped into frames and answered with the action's time; the driver acts at that moment. |

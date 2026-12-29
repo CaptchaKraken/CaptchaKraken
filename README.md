@@ -27,14 +27,14 @@
 
 ## Models
 
-| Model | Size | End to end, 298 kinds × clients | Mobile, 28 | 1,067 real boards |
-|---|---|---:|---:|---:|
-| [Sunlight V2](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B) (`fetch` skips it for now, [why](./docs/self-hosting.md#models-and-runtimes)) | 0.8B | 73% | 54% | 58.9% |
-| [Twilight V2](https://huggingface.co/CaptchaKraken/TwilightV2-2B) | 2B | 79% | 86% | 72.6% |
-| [Midnight V2 Q4](https://huggingface.co/CaptchaKraken/MidnightV2-4B-q4) (default) | 4B | 84% | 79% | 75.1% |
-| Abyss ([hosted API](./docs/hosted-api.md)) | 4B | 88% | 86% | 78.6% |
+| Model | Size | Runs on | Live solves | Stills solved | Get it |
+|---|---|---|---:|---:|---|
+| **Abyss V3** | – | hosted | **87%** | **92%** | [Hosted API](./docs/hosted-api.md) |
+| **Midnight V2** (self-hosted default) | 4B | 8 GB GPU | 74% | 78% | [4-bit](https://huggingface.co/CaptchaKraken/MidnightV2-4B-q4) · [full, 16 GB GPU](https://huggingface.co/CaptchaKraken/MidnightV2-4B) · [GGUF](https://huggingface.co/CaptchaKraken/MidnightV2-4B-GGUF) · [LoRA](https://huggingface.co/CaptchaKraken/MidnightV2-4B-LoRA) |
+| **Twilight V2** | 2B | 8 GB GPU | 75% | 76% | [full](https://huggingface.co/CaptchaKraken/TwilightV2-2B) · [GGUF](https://huggingface.co/CaptchaKraken/TwilightV2-2B-GGUF) · [LoRA](https://huggingface.co/CaptchaKraken/TwilightV2-2B-LoRA) |
+| **Sunlight V2** (`fetch` skips it for now, [why](./docs/self-hosting.md#models-and-runtimes)) | 0.8B | 8 GB GPU | 68% | 58% | [full](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B) · [4-bit](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B-q4) · [GGUF](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B-GGUF) · [LoRA](https://huggingface.co/CaptchaKraken/SunlightV2-0.8B-LoRA) |
 
-From the model cards, measured 2026-11-12/13: end to end is a real browser solving 149 captcha kinds from 18 vendors through both clients; the last column is single-board accuracy against human solves. Method and per-kind tables: the [model cards](https://huggingface.co/collections/CaptchaKraken/captchakraken-v2) and [docs/benchmarks.md](./docs/benchmarks.md).
+Measured 2026-12-27 with CaptchaKraken 5.4.1 (beta), every model on the same puzzles. **Live solves**: the client solving 179 kinds of captcha in a real browser, one attempt each, on pages rebuilt from real captures, so a point or two is noise. **Stills solved**: the model alone on 1,313 captured boards, one answer each. Results by type of puzzle: [captchakraken.com/benchmarks](https://captchakraken.com/benchmarks).
 
 ## Watch it work
 
