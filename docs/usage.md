@@ -158,6 +158,26 @@ with Camoufox(headless=False) as browser:
     solve_captcha(page)
 ```
 
+### Clearcote (Python)
+
+```bash
+pip install captchakraken clearcote
+```
+
+```python
+from captchakraken import PageSolver
+from clearcote import launch
+
+browser = launch(headless=False)
+page = browser.new_page()
+page.goto("https://example.com/protected")
+PageSolver().solve(page)
+browser.close()
+```
+
+In asyncio code, import `launch` from `clearcote.async_api` and use
+`AsyncPageSolver`.
+
 ---
 
 ## Bring your own browser
@@ -171,12 +191,13 @@ you prefer alongside it. The solver itself ships **no browser dependency**.
 | [Playwright](https://www.npmjs.com/package/playwright) (vanilla) | `npm i playwright` | the `page` directly |
 | [Patchright](https://www.npmjs.com/package/patchright) (stealth Chromium) | `npm i patchright` | the `page` directly |
 | [camoufox-js](https://www.npmjs.com/package/camoufox-js) (Firefox stealth) | `npm i camoufox-js` | the `page` directly |
+| [Clearcote](https://www.npmjs.com/package/clearcote) (stealth Chromium) | `npm i clearcote` | the `page` directly |
 | [Puppeteer](https://www.npmjs.com/package/puppeteer) | `npm i puppeteer` | `fromPuppeteer(page)` |
 
-The first three are Playwright-compatible (they return a standard Playwright
+The first four are Playwright-compatible (they return a standard Playwright
 `Page`), so you pass the page straight in. Puppeteer's API differs slightly, so
-wrap its page once with `fromPuppeteer()`. All four are tested end-to-end against
-the live reCAPTCHA demo.
+wrap its page once with `fromPuppeteer()`. Playwright, Patchright, camoufox-js and
+Puppeteer are tested end-to-end against the live reCAPTCHA demo.
 
 In every example the solver reads `VLLM_BASE_URL` + `CAPTCHA_KRAKEN_API_KEY`
 from the environment, or from `~/.captchakraken/credentials` if they are unset.
@@ -237,6 +258,29 @@ await solver.solve(page);
 
 await browser.close();
 ```
+
+### Clearcote (stealth Chromium)
+
+[`clearcote`](https://github.com/clearcotelabs/clearcote-browser) exposes a
+`launch()` whose pages are standard Playwright pages. It downloads its own
+Chromium build on first run. Leave its `humanize` option off, which is the
+default: CaptchaKraken already moves the mouse.
+
+```typescript
+import { launch } from 'clearcote';
+import { CaptchaKrakenSolver } from 'captchakraken';
+
+const browser = await launch({ headless: false });
+const page = await (await browser.newContext()).newPage();
+await page.goto('https://www.google.com/recaptcha/api2/demo');
+
+const solver = new CaptchaKrakenSolver();
+await solver.solve(page);
+
+await browser.close();
+```
+
+For Python see [Clearcote (Python)](#clearcote-python).
 
 ### Puppeteer (via `fromPuppeteer`)
 
