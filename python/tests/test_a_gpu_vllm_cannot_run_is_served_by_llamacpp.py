@@ -1,6 +1,7 @@
 """A GTX 1070 (compute capability 6.1) self-hosts: the vLLM build has no kernels for it, so llama.cpp runs a GGUF build."""
 
 import json
+import platform
 import re
 import subprocess
 import sys
@@ -11,7 +12,7 @@ import pytest
 
 from captchakraken import selfhost, server_manager
 from captchakraken.pointer import layout as L
-from captchakraken.pointer.llamacpp_engine import MARKER, LlamaCppPointerService
+from captchakraken.pointer.llamacpp_engine import LlamaCppPointerService
 
 GTX_1070 = selfhost.Gpu(0, "NVIDIA GeForce GTX 1070", 8192, 8000, 6.1, "0000:01:00.0")
 V100 = selfhost.Gpu(1, "Tesla V100-SXM2-16GB", 16384, 16000, 7.0, "0000:02:00.0")
@@ -95,7 +96,7 @@ def test_only_one_gguf_is_downloaded():
 
 
 def test_a_binary_that_is_not_the_pinned_one_is_refused(home, monkeypatch):
-    monkeypatch.setattr(selfhost, "POINTER_STATES_SHA256", "0" * 64)
+    monkeypatch.setitem(selfhost.POINTER_STATES, (sys.platform, platform.machine()), ("pointer_states", "0" * 64))
     http = types.SimpleNamespace(get=lambda *a, **k: types.SimpleNamespace(content=b"evil", raise_for_status=lambda: None))
     with pytest.raises(RuntimeError, match="Nothing was installed"):
         selfhost.fetch_pointer_states(http)
@@ -107,51 +108,48 @@ def _listing(gpus, returncode=0, stderr=""):
     return lambda *a, **k: types.SimpleNamespace(returncode=returncode, stdout=line + "\n", stderr=stderr)
 
 
-def test_vulkan_must_see_the_chosen_card_before_anything_downloads():
-    selfhost.check_vulkan(Path("/b"), GTX_1070, _listing([{"name": "NVIDIA GeForce GTX 1070", "pci": "0000:01:00.0"}]))
+def test_llamacpp_must_reach_the_chosen_card_before_anything_downloads():
+    selfhost.check_reachable(Path("/b"), GTX_1070, _listing([{"name": "NVIDIA GeForce GTX 1070", "pci": "0000:01:00.0"}]))
     with pytest.raises(RuntimeError, match="libnvidia-gl"):
-        selfhost.check_vulkan(Path("/b"), GTX_1070, _listing([{"name": "llvmpipe", "pci": ""}]))
+        selfhost.check_reachable(Path("/b"), GTX_1070, _listing([{"name": "llvmpipe", "pci": ""}]))
     missing = "pointer_states: error while loading shared libraries: libvulkan.so.1: cannot open shared object file"
     with pytest.raises(RuntimeError, match="apt install libvulkan1"):
-        selfhost.check_vulkan(Path("/b"), GTX_1070, _listing([], 127, missing))
+        selfhost.check_reachable(Path("/b"), GTX_1070, _listing([], 127, missing))
 
 
-class _Tokenizer:
-    """Ids 0-9 are text tokens, decoded as `t<id>`; the rest are the vision specials."""
-    special = {"<|vision_start|>": 100, "<|vision_end|>": 101, L.IMAGE_PAD: 102, L.VIDEO_PAD: 103}
-
-    def decode(self, ids, skip_special_tokens=False):
-        return "".join(f"t{i}" for i in ids)
+SPECIAL = {"<|vision_start|>": 100, "<|vision_end|>": 101}
 
 
 def _engine():
     svc = LlamaCppPointerService.__new__(LlamaCppPointerService)
-    svc.processor = types.SimpleNamespace(tokenizer=_Tokenizer())
     svc.token_ids = {L.IMAGE_PAD: 102, L.VIDEO_PAD: 103}
-    svc._special = {k: _Tokenizer.special[k] for k in ("<|vision_start|>", "<|vision_end|>")}
+    svc._special = SPECIAL
     return svc
 
 
-def test_each_image_span_is_one_media_marker():
+def test_each_image_span_is_one_picture_and_the_text_stays_token_ids():
+    """V3's processor keeps "." and "<" apart; decoded and tokenized again they became one token (2026-12-29)."""
     ids = [1, 2, 100, 102, 102, 102, 101, 3, 100, 102, 101, 4]
-    assert _engine()._prompt(ids, 2) == f"t1t2{MARKER}t3{MARKER}t4"
+    assert _engine()._parts(ids, ["a", "b"]) == [
+        {"ids": [1, 2]}, {"media": ["a"]}, {"ids": [3]}, {"media": ["b"]}, {"ids": [4]}]
 
 
-def test_each_video_span_is_a_frame_pair_so_two_markers():
+def test_each_video_span_is_a_frame_pair():
     ids = [1, 5, 100, 103, 103, 101, 6, 100, 103, 103, 101, 2]
-    assert _engine()._prompt(ids, 4) == f"t1t5{MARKER * 2}t6{MARKER * 2}t2"
+    assert _engine()._parts(ids, ["a", "b", "c", "d"]) == [
+        {"ids": [1, 5]}, {"media": ["a", "b"]}, {"ids": [6]}, {"media": ["c", "d"]}, {"ids": [2]}]
 
 
 def test_a_prompt_with_the_wrong_number_of_pictures_is_refused():
     with pytest.raises(ValueError, match="vision slots"):
-        _engine()._prompt([1, 100, 102, 101], 2)
+        _engine()._parts([1, 100, 102, 101], ["a", "b"])
 
 
 def test_the_documented_manual_install_is_the_one_fetch_runs():
     docs = (Path(__file__).parents[2] / "docs" / "self-hosting.md").read_text()
     assert f"pip install {' '.join(selfhost.TORCH_CPU)} --index-url {selfhost.TORCH_CPU_INDEX}" in docs
     assert '"captchakraken[serve-llamacpp]"' in docs
-    assert selfhost.POINTER_STATES_URL in docs
+    assert all(selfhost.POINTER_STATES_URL + asset in docs for asset, _ in selfhost.POINTER_STATES.values())
     assert "python -m captchakraken.pointer.server --engine llamacpp" in docs
 
 
@@ -166,7 +164,7 @@ from pathlib import Path
 starts = Path(sys.argv[1])
 n = int(starts.read_text() or 0) + 1 if starts.exists() else 1
 starts.write_text(str(n))
-print(json.dumps({"ready": True, "n_embd": 4, "marker": "<__media__>"}), flush=True)
+print(json.dumps({"ready": True, "n_embd": 4}), flush=True)
 for line in sys.stdin:
     if n == 1:
         print(json.dumps({"ok": False, "error": "vk::Queue::submit: ErrorDeviceLost"}), flush=True)
@@ -187,9 +185,9 @@ def _fake_engine(tmp_path):
 
 def test_a_gpu_reset_restarts_the_binary_and_the_board_is_answered(tmp_path):
     svc = _fake_engine(tmp_path)
-    assert svc._ask({"prompt": "x"})["ok"]
+    assert svc._ask({"parts": []})["ok"]
     assert (tmp_path / "starts").read_text() == "2"
-    assert svc._ask({"prompt": "y"})["ok"], "the restarted process keeps serving"
+    assert svc._ask({"parts": []})["ok"], "the restarted process keeps serving"
 
 
 # ── choosing the engine on a card both can run ───────────────────────────────
@@ -232,17 +230,18 @@ def test_the_last_engine_is_where_the_cursor_starts(monkeypatch):
     assert selfhost.ask([T4], {"engine": "llamacpp"}).engine == "llamacpp"
 
 
-def test_a_card_vllm_cannot_run_is_not_asked(monkeypatch):
+def test_the_engine_a_card_cannot_run_is_shown_with_the_reason(monkeypatch):
     asked = _menu(monkeypatch, {"model": "Midnight V2 4B Q4"})
     assert selfhost.ask([GTX_1070], {}).engine == "llamacpp"
-    assert _engine_question(asked) is None
+    vllm, llamacpp = _engine_question(asked)
+    assert "compute capability" in vllm.disabled and not llamacpp.disabled
 
 
-def test_a_model_with_no_gguf_is_not_asked(monkeypatch):
+def test_a_model_with_no_gguf_shows_why_llamacpp_is_off(monkeypatch):
     monkeypatch.setattr(selfhost, "listed_models", lambda: selfhost.MODELS)
     asked = _menu(monkeypatch, {"model": "Abyss V2 Q4"})
     assert selfhost.ask([T4], {}).engine == "vllm"
-    assert _engine_question(asked) is None
+    assert "no llama.cpp build" in _engine_question(asked)[1].disabled
 
 
 def test_the_engine_flag_chooses_and_says_why_it_cannot():

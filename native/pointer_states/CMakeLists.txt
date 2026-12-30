@@ -2,10 +2,16 @@ cmake_minimum_required(VERSION 3.21)
 project(pointer_states CXX)
 
 # One static binary: llama.cpp's sources at the tag build.sh pins, its
-# Vulkan backend for any vendor's GPU, and nothing to install beside it.
+# GPU backend for the system (Metal on a Mac, else Vulkan, for any vendor's
+# GPU), and nothing to install beside it.
 set(LLAMA_CPP_SRC "" CACHE PATH "llama.cpp source tree")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+if(APPLE)
+  set(GGML_METAL ON CACHE BOOL "" FORCE)
+  set(GGML_METAL_EMBED_LIBRARY ON CACHE BOOL "" FORCE)
+else()
+  set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+endif()
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -20,4 +26,6 @@ add_executable(pointer_states pointer_states.cpp)
 target_include_directories(pointer_states PRIVATE ${LLAMA_CPP_SRC}/vendor)
 target_link_libraries(pointer_states PRIVATE llama mtmd)
 target_compile_features(pointer_states PRIVATE cxx_std_17)
-target_link_options(pointer_states PRIVATE -static-libstdc++ -static-libgcc)
+if(NOT APPLE AND NOT MSVC)
+  target_link_options(pointer_states PRIVATE -static-libstdc++ -static-libgcc)
+endif()

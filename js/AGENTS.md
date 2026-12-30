@@ -33,7 +33,8 @@ npm install captchakraken
 
 The install runs a `postinstall` that creates a venv inside the package and
 installs the bundled Python engine the driver shells out to. It needs a Python
-3.10+ interpreter on `PATH`.
+3.11+ interpreter on `PATH`. Without one it downloads Python on Linux, macOS and
+x64 Windows.
 
 | Variable | Effect |
 |---|---|

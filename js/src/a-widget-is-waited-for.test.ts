@@ -50,10 +50,11 @@ test('a widget that never draws is given up on at the timeout', async () => {
   assert.ok(Date.now() - started >= 600, 'gave up before the timeout');
 });
 
-async function message(loaded: string[], unmatched: string[]): Promise<string> {
+async function message(loaded: string[], unmatched: string[], odd: string[] = []): Promise<string> {
   const { solver } = driver(Infinity, 0);
   solver.vendorsOnTheWire = async () => loaded;
   solver.unmatchedVendorFrames = async () => unmatched;
+  solver.oddSizedCheckboxes = async () => odd;
   let text = '';
   await solver.solveImpl({}).catch((e: Error) => { text = e.message; });
   return text;
@@ -63,6 +64,12 @@ test('loaded code with no frame does not blame the selectors', async () => {
   const text = await message(['hcaptcha'], []);
   assert.doesNotMatch(text, /matches nothing in SELECTORS|re-measuring/);
   assert.match(text, /code is loaded but drew no widget/);
+});
+
+test('a frame passed over for its size is named before the selectors are blamed', async () => {
+  const text = await message(['recaptcha'], ['recaptcha'], ['recaptcha 256x60']);
+  assert.match(text, /not the size of a checkbox \(recaptcha 256x60\).*checkbox_sizes/);
+  assert.doesNotMatch(text, /matches nothing in SELECTORS/);
 });
 
 test('a frame nothing matches is reported as changed markup', async () => {

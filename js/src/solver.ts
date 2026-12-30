@@ -42,6 +42,9 @@ const tmp = (prefix: string) => path.join(os.tmpdir(), `${prefix}_${Date.now()}_
 const unlink = (f: string | null | undefined) => { if (f && fs.existsSync(f)) { try { fs.unlinkSync(f); } catch { /* best-effort */ } } };
 const rmdir = (d: string | null | undefined) => { if (d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best-effort */ } } };
 const sha1 = (f: string) => createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+/** Two clicks this close, as a share of the board's side, are one mark: the model names a tile a few pixels apart. */
+const SAME_MARK = 0.05;
+type Corners = [number, number, number, number];
 const bboxCenter = (b: [number, number, number, number]): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -168,6 +171,12 @@ export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth =
 const visible = async (scope: Scope, selectors: readonly string[]): Promise<Locator[]> =>
   (await Promise.all(selectors.map((s) => scope.locator(s).filter({ visible: true }).all().catch(() => [])))).flat();
 /** The presses in a plan made only of clicks; null for a plan with any other action in it. */
+/** Where a click action presses, in whichever form it says so; empty for any other action. */
+const clickPoints = (a: any): [number, number][] => {
+  if (a?.action !== ActionKind.CLICK) return [];
+  const boxes: Corners[] = a.target_bounding_boxes?.length ? a.target_bounding_boxes : [a.target_bounding_box].filter(Boolean);
+  return boxes.length ? boxes.map(bboxCenter) : [a.target_coordinates].filter(Boolean).map(([x, y]) => [x, y]);
+};
 const clickCount = (actions: any[]): number | null => actions.length && actions.every((a) => a?.action === ActionKind.CLICK)
   ? actions.reduce((n, a) => n + (a.target_bounding_boxes?.length ?? 1), 0)
   : null;
@@ -222,6 +231,47 @@ export const hostScopes = async (page: Page, sel: SelectorTable): Promise<Scope[
 };
 const visibleIn = async (scopes: readonly Scope[], selectors: readonly string[]): Promise<Locator[]> =>
   (await Promise.all(scopes.map((scope) => visible(scope, selectors)))).flat();
+/** A frame taken from the browser's own list, in the shape of the locator detection would have found it by. */
+const listedAt = (el: ElementHandle, frame: Frame): Locator => ({
+  locator: (selector) => frame.locator(selector),
+  filter: () => listedAt(el, frame),
+  all: async () => [listedAt(el, frame)],
+  count: async () => 1,
+  elementHandle: async () => el,
+});
+/**
+ * Every visible vendor frame the BROWSER lists, wherever the page put it. Cloudflare draws its checkbox in a closed
+ * shadow root, which no selector reaches into in an ordinary browser. A frame inside a vendor's own frame is part of
+ * that widget, not another one. An adapter that lists no frames finds none. Mirrors page_solver.py _listed_frames.
+ */
+const listedFrames = async (page: Page, sel: SelectorTable): Promise<Locator[]> => {
+  const hosts = sel.vendors.flatMap(([, v]) => v.hosts);
+  const vendors = (f: Frame): boolean => hosts.some((h) => (f.url?.() ?? '').includes(h));
+  const found = await Promise.all((page.frames?.() ?? []).filter(vendors).map(async (frame) => {
+    try {
+      const el = await frame.frameElement?.();
+      if (!el || !(await el.isVisible())) return null;
+      // Each frame around it has to show too: visibility is judged within one document.
+      let inside = frame.parentFrame?.() ?? null;
+      while (inside?.parentFrame?.()) {
+        if (vendors(inside) || !(await (await inside.frameElement?.())?.isVisible())) return null;
+        inside = inside.parentFrame();
+      }
+      return listedAt(el, frame);
+    } catch {
+      return null;
+    }
+  }));
+  return found.filter((at): at is Locator => at !== null);
+};
+const answersTo = async (at: Locator, selector: string): Promise<boolean> =>
+  (await (await handleOf(at))?.evaluate((el, s) => el.matches(s), selector).catch(() => false)) === true;
+/** A frame's own size in CSS px, before any transform. Null for an element that is no frame, or cannot be asked. */
+const frameSize = async (at: Locator): Promise<readonly [number, number] | null> => {
+  const size = await (await handleOf(at))?.evaluate((el) => (el.tagName === 'IFRAME'
+    ? [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight] : null)).catch(() => null);
+  return Array.isArray(size) ? [size[0], size[1]] : null;
+};
 const hasText = async (el: ElementHandle): Promise<boolean> => !!((await el.textContent().catch(() => null)) ?? '').trim();
 
 const SLIDE_TOLERANCE_PX = 2;
@@ -446,6 +496,9 @@ export class CaptchaKrakenSolver {
   private fallbackArmed = false;
   /** The click count this board submitted itself at, once a click plan found no Verify; null until then. */
   private submitsAtClicks: number | null = null;
+  /** Where our clicks still stand on a board that has not submitted, and the board as it was before the first. */
+  private marks: [number, number][] = [];
+  private unmarkedBoard: string | null = null;
   private exchangesAtAnswer = 0;
   /** Earlier screens of the same paged puzzle (FunCaptcha), oldest first; the CLI sends them as `--history`. */
   private pointerHistory: string[] = [];
@@ -843,6 +896,7 @@ export class CaptchaKrakenSolver {
           this.fallbackBoardHash = null;
           this.fallbackArmed = false;
           this.submitsAtClicks = null;
+          this.marks = [];
           this.dropPointerHistory();
           // Its own second look, but only once IT fails: what armed it was evidence about the previous board,
           // and left set it filmed every still board after a solve's first miss.
@@ -1253,13 +1307,14 @@ export class CaptchaKrakenSolver {
           }
         } catch { /* a screen we could not keep simply is not history */ }
       }
-      console.log(`Executing ${actionList.length} actions.`);
+      const newActions = this.withoutStandingMarks(actionList);
+      console.log(`Executing ${newActions.length} actions.`);
       // Stop filming before we touch it. Everything from here to the vendor's verdict is our own answer
       // landing, and a frame of the board wearing our clicks is not a screen the board ever showed.
       this.animatedFilm?.pause();
       this.verdicts?.beginAnswer();
 
-      for (const action of actionList) {
+      for (const action of newActions) {
         if (action.action === ActionKind.CLICK) {
           const c = action as ClickAction;
           const bboxes = c.target_bounding_boxes ?? (c.target_bounding_box ? [c.target_bounding_box] : []);
@@ -1330,6 +1385,7 @@ export class CaptchaKrakenSolver {
         this.lastSubmitFrameHash = await this.elementFrameHash(captchaElement);
       } else if (answered && puzzleSource !== Vendor.FUNCAPTCHA) {
         this.keepPlansOfThisManyClicks(actionList);
+        if (!isAnimated) this.rememberMarks(newActions, boardHash);
       }
     } finally {
       await this.releasePendingBurst();
@@ -1581,6 +1637,10 @@ export class CaptchaKrakenSolver {
     if (!loaded.length) {
       return `${base} (no vendor captcha code loaded on this page). If the page shows a captcha, it is a custom one the solver does not know: describe it as in 'A captcha the solver does not know' in docs/usage.md. If it shows none, there is nothing to solve, or the captcha only appears after an action such as submitting the form.`;
     }
+    const odd = await this.oddSizedCheckboxes(page);
+    if (odd.length) {
+      return `${base}, BUT the page shows a frame that is not the size of a checkbox (${odd.join(', ')}). It is most likely a badge or a notice; if it is the checkbox, its size belongs in \`checkbox_sizes\` in captchakraken.config.json.`;
+    }
     const framed = await this.unmatchedVendorFrames(page);
     if (framed.length) {
       return `${base}, BUT ${framed.join('/')} is showing a frame that matches nothing in SELECTORS. The vendor's markup has changed — the table needs re-measuring against the vendor's current markup, in both solver ports.`;
@@ -1600,12 +1660,56 @@ export class CaptchaKrakenSolver {
   public async detectCaptcha(page: Page): Promise<Widget | null> {
     const scopes = await hostScopes(page, this.sel);
     const found = await Promise.all(this.sel.widgetProbes.map(async (p) => {
-      const [at] = await visibleIn(scopes, [p.selector]);
+      const at = await this.firstRightSize(await visibleIn(scopes, [p.selector]), p);
       return at && !(await this.alreadyAccepted(scopes, at, p)) ? { ...p, at } : null;
     }));
-    const hit = found.find((h) => h !== null);
+    const hit = found.find((h) => h !== null) ?? await this.listedWidget(page, scopes);
     const el = hit && await handleOf(hit.at);
     return hit && el ? { el, at: hit.at, vendor: hit.vendor, role: hit.role } : null;
+  }
+
+  /** The first widget among the frames the browser lists, in table order: what no selector could reach. */
+  private async listedWidget(page: Page, scopes: readonly Scope[]): Promise<(WidgetProbe & { at: Locator }) | null> {
+    const listed = await listedFrames(page, this.sel);
+    if (!listed.length) return null;
+    for (const p of this.sel.widgetProbes) {
+      for (const at of listed) {
+        if (await answersTo(at, p.selector) && await this.rightSize(at, p) && !(await this.alreadyAccepted(scopes, at, p))) return { ...p, at };
+      }
+    }
+    return null;
+  }
+
+  private async firstRightSize(ats: readonly Locator[], probe: WidgetProbe): Promise<Locator | null> {
+    for (const at of ats) if (await this.rightSize(at, probe)) return at;
+    return null;
+  }
+
+  /**
+   * A checkbox frame is one of the sizes its vendor draws. A URL names whose frame it is, not what it is: an invisible
+   * reCAPTCHA's badge and Cloudflare's own dialogs come from the same host as the checkbox.
+   */
+  private async rightSize(at: Locator, { role, vendor }: WidgetProbe): Promise<boolean> {
+    const sizes = this.sel.selectors[vendor].checkboxSizes;
+    const size = sizes && role === FrameRole.CHECKBOX ? await frameSize(at) : null;
+    if (!sizes || !size) return true;
+    const within = (n: number, low: number | null, high: number | null): boolean => (low === null || low <= n) && (high === null || n <= high);
+    return sizes.some(([w0, w1, h0, h1]) => within(size[0], w0, w1) && within(size[1], h0, h1));
+  }
+
+  /** Frames a checkbox selector names, passed over for their size. */
+  private async oddSizedCheckboxes(page: Page): Promise<string[]> {
+    const probes = this.sel.widgetProbes.filter((p) => p.role === FrameRole.CHECKBOX);
+    const ats = [...await visibleIn(await hostScopes(page, this.sel), probes.map((p) => p.selector)), ...await listedFrames(page, this.sel)];
+    const odd = new Set<string>();
+    for (const at of ats) {
+      const size = await frameSize(at);
+      if (!size) continue;
+      for (const p of probes) {
+        if (await answersTo(at, p.selector) && !(await this.rightSize(at, p))) odd.add(`${p.vendor} ${size[0]}x${size[1]}`);
+      }
+    }
+    return [...odd].sort();
   }
 
   /** A checkbox the vendor has already accepted is not a captcha to solve. */
@@ -2553,6 +2657,7 @@ export class CaptchaKrakenSolver {
     this.fallbackBoardHash = null;
     this.fallbackArmed = false;
     this.submitsAtClicks = null;
+    this.marks = [];
     this.dropPointerHistory();
     this.repeatedAnswerSeen = false;
     this.knownAnimated = false;
@@ -2594,19 +2699,21 @@ export class CaptchaKrakenSolver {
 
   /** True when this answer already ran and changed nothing: re-ask, and let the recording path have a go. */
   private noteAnswer(actions: any[], retryMode: RetryMode | null, boardHash: string | null = null): boolean {
+    if (!this.boardStayedSilent() || boardHash === null || boardHash === this.unmarkedBoard) this.marks = [];
     const sig = CaptchaKrakenSolver.answerSignature(actions, retryMode, boardHash);
     // A refresh asks for a different board, so the same refresh twice is two boards, not a refused answer. An
     // answer that could not be signed could not be read either, and is not looked into.
     if (sig !== null && actions.some((a) => a?.action === ActionKind.REFRESH)) {
       this.noProgressRounds = 0;
       this.lastAnswerSig = null;
+      this.marks = [];
       if (boardHash !== null) this.refreshedBoards.add(boardHash);
       return false;
     }
     // A vendor can deal the same picture again, which clears the plans but not what was pressed on it. A paged
     // puzzle is exempt: coming back to a page after the others is a new question, because the history differs.
     const tried = sig !== null && boardHash !== null && !this.pointerHistory.length && this.triedAnswers.has(sig);
-    if (sig !== null && (sig === this.lastAnswerSig || tried)) {
+    if (sig !== null && (sig === this.lastAnswerSig || tried || this.isAllMarked(actions))) {
       this.noProgressRounds++;
       console.log(`[no-progress] the model returned the same answer again (${this.noProgressRounds} in a row) — the previous one already ran and changed nothing`);
       // A re-ask never reaches the wire while the cached animated answer stands in front of it.
@@ -2622,6 +2729,26 @@ export class CaptchaKrakenSolver {
     if (sig !== null) this.triedAnswers.add(sig);
     this.exchangesAtAnswer = this.verdicts?.exchanges ?? 0;
     return false;
+  }
+
+  private isMarked([x, y]: [number, number]): boolean {
+    return this.marks.some(([mx, my]) => Math.abs(x - mx) <= SAME_MARK && Math.abs(y - my) <= SAME_MARK);
+  }
+
+  private isAllMarked(actions: any[]): boolean {
+    return this.marks.length > 0 && actions.length > 0
+      && actions.map(clickPoints).every((points) => points.length > 0 && points.every((at) => this.isMarked(at)));
+  }
+
+  /** The answer without the clicks that already stand on the board: pressing one again takes it off. */
+  private withoutStandingMarks(actions: any[]): any[] {
+    return actions.filter((a) => !this.isAllMarked([a])).map((a) => (clickPoints(a).length && a.target_bounding_boxes?.length
+      ? { ...a, target_bounding_boxes: a.target_bounding_boxes.filter((b: Corners) => !this.isMarked(bboxCenter(b))) } : a));
+  }
+
+  private rememberMarks(actions: any[], boardHash: string): void {
+    if (!this.marks.length) this.unmarkedBoard = boardHash;
+    this.marks.push(...actions.flatMap(clickPoints));
   }
 
   /** Whether the round after a repeat can differ. At temperature 0 the same question gets the same answer, so it

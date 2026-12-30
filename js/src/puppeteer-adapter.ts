@@ -27,6 +27,9 @@ interface PuppeteerFrame {
   $$(selector: string): Promise<PuppeteerElementHandle[]>;
   waitForSelector(selector: string, options?: any): Promise<PuppeteerElementHandle | null>;
   waitForFunction(pageFunction: Function | string, options?: any, ...args: any[]): Promise<unknown>;
+  url?(): string;
+  parentFrame?(): PuppeteerFrame | null;
+  frameElement?(): Promise<PuppeteerElementHandle | null>;
 }
 interface PuppeteerPage {
   mouse: {
@@ -129,7 +132,7 @@ function wrapHandle(h: PuppeteerElementHandle | null): PlaywrightElementHandle |
     isVisible: () => h.isVisible(),
     textContent: () => h.evaluate((el: Element) => el.textContent),
     inputValue: () => h.evaluate((el: any) => (typeof el.value === 'string' ? el.value : '')),
-    evaluate: (pageFunction) => h.evaluate(pageFunction),
+    evaluate: (pageFunction, arg) => h.evaluate(pageFunction, arg),
   };
 }
 
@@ -142,6 +145,16 @@ function wrapFrame(f: PuppeteerFrame | null): PlaywrightFrame | null {
     waitForFunction: (pageFunction, arg, options) =>
 
       f.waitForFunction(pageFunction as any, options, arg),
+  };
+}
+
+/** A frame as the page lists it: where it is and what holds it, on top of what is run inside it. */
+function wrapListed(f: PuppeteerFrame): PlaywrightFrame {
+  return {
+    ...wrapFrame(f)!,
+    url: () => f.url?.() ?? '',
+    parentFrame: () => { const up = f.parentFrame?.(); return up ? wrapListed(up) : null; },
+    frameElement: async () => wrapHandle((await f.frameElement?.()) ?? null),
   };
 }
 
@@ -184,5 +197,6 @@ export function fromPuppeteer(page: PuppeteerPage): PlaywrightPage {
     on: (event, listener) => page.on(event, listener),
     off: (event, listener) => page.off(event, listener),
     url: () => page.url(),
+    frames: () => page.frames().map(wrapListed),
   };
 }

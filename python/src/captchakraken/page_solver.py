@@ -32,6 +32,8 @@ from .timing import PhaseBudget, timings_enabled
 from .verdicts import RoundVerdict, VerdictLog
 
 DEBUG = os.getenv("CAPTCHA_DEBUG", "0") == "1"
+#: Two clicks this close, as a share of the board's side, are one mark: the model names a tile a few pixels apart.
+SAME_MARK = 0.05
 _SESSION_ENV = "CAPTCHA_KRAKEN_SESSION"
 _VENDOR_ENV = "CAPTCHA_KRAKEN_VENDOR"
 _SITE_ENV = "CAPTCHA_KRAKEN_SITE"
@@ -549,6 +551,60 @@ def _visible_in(scopes: Sequence[Any], selectors: Sequence[str]) -> List[Any]:
     return [at for scope in scopes for at in _visible(scope, selectors)]
 
 
+class _FrameAt:
+    """A frame taken from the browser's own list, in the shape of the locator detection would have found it by."""
+
+    def __init__(self, element: Any, frame: Any) -> None:
+        self._element, self._frame = element, frame
+
+    def element_handle(self, timeout: Optional[float] = None) -> Any:
+        return self._element
+
+    def locator(self, selector: str) -> Any:
+        return self._frame.locator(selector)
+
+
+def _listed_frames(page: Any, sel: SelectorTable) -> List[_FrameAt]:
+    """Every visible vendor frame the BROWSER lists, wherever the page put it. Cloudflare draws its checkbox in a closed
+    shadow root, which no selector reaches into in an ordinary browser. A frame inside a vendor's own frame is part of
+    that widget, not another one. An adapter that lists no frames finds none."""
+    hosts = [h for _, v in sel.vendors for h in v.hosts]
+    found: List[_FrameAt] = []
+    try:
+        frames = [f for f in page.frames if any(h in f.url for h in hosts)]
+    except Exception:
+        return found
+    for frame in frames:
+        try:
+            element, inside = frame.frame_element(), frame.parent_frame
+            shown = element.is_visible()
+            # Each frame around it has to show too: visibility is judged within one document.
+            while shown and inside is not None and inside.parent_frame is not None:
+                shown = not any(h in inside.url for h in hosts) and inside.frame_element().is_visible()
+                inside = inside.parent_frame
+            if shown:
+                found.append(_FrameAt(element, frame))
+        except Exception:
+            continue
+    return found
+
+
+def _answers_to(at: Any, selector: str) -> bool:
+    try:
+        return _handle_of(at).evaluate("(el, selector) => el.matches(selector)", selector) is True
+    except Exception:
+        return False
+
+
+def _frame_size(at: Any) -> Optional[Tuple[float, float]]:
+    """A frame's own size in CSS px, before any transform. None for an element that is no frame, or cannot be asked."""
+    try:
+        size = _handle_of(at).evaluate("el => el.tagName === 'IFRAME' ? [el.offsetWidth, el.offsetHeight] : null")
+        return (float(size[0]), float(size[1])) if size else None
+    except Exception:
+        return None
+
+
 def _input_value(handle: Any) -> str:
     try:
         return str(handle.input_value() or "")
@@ -757,6 +813,9 @@ class PageSolver:
         self._fallback_board: Optional[str] = None
         # The click count this board submitted itself at, once a click plan found no Verify.
         self._submits_at_clicks: Optional[int] = None
+        # Where our clicks still stand on a board that has not submitted, and the board as it was before the first.
+        self._marks: List[Tuple[float, float]] = []
+        self._unmarked_board: Optional[str] = None
         self._exchanges_at_answer = 0
         self._drop_pointer_history()
         self._apply_refusals()
@@ -778,19 +837,22 @@ class PageSolver:
 
     def _note_answer(self, actions: Sequence[Any], retry_mode: Optional[RetryMode]) -> bool:
         """True when this answer already ran and changed nothing: re-ask avoiding it, and arm the probe."""
+        if not self._board_stayed_silent() or self._round_board in (None, self._unmarked_board):
+            self._marks = []
         sig = self._answer_signature(actions, retry_mode)
         # A refresh asks for a different board, so the same refresh twice is two boards, not a refused answer. An
         # answer that could not be signed could not be read either, and is not looked into.
         if sig is not None and any(_as_dict(a).get("action") == ActionKind.REFRESH for a in actions):
             self._no_progress_rounds = 0
             self._last_answer_sig = None
+            self._marks = []
             if self._round_board is not None:
                 self._refreshed_boards.add(self._round_board)
             return False
         # A vendor can deal the same picture again, which clears the plans but not what was pressed on it. A paged
         # puzzle is exempt: coming back to a page after the others is a new question, because the history differs.
         tried = (self._fallback_board is not None and not self._pointer_history and sig in self._tried_answers)
-        if sig is not None and (sig == self._last_answer_sig or tried):
+        if sig is not None and (sig == self._last_answer_sig or tried or self._is_all_marked(actions)):
             self._no_progress_rounds += 1
             _log(f"[no-progress] the model returned the same answer again ({self._no_progress_rounds} in a row)")
             # A board that said nothing to its server has refused nothing, and another plan is one more press.
@@ -806,6 +868,31 @@ class PageSolver:
             self._tried_answers.add(sig)
         self._exchanges_at_answer = self._verdicts.exchanges if self._verdicts else 0
         return False
+
+    def _is_marked(self, point: Tuple[float, float]) -> bool:
+        return any(abs(point[0] - x) <= SAME_MARK and abs(point[1] - y) <= SAME_MARK for x, y in self._marks)
+
+    def _is_all_marked(self, actions: Sequence[Any]) -> bool:
+        plan = [_click_points(_as_dict(a)) for a in actions]
+        return bool(self._marks and plan) and all(points and all(map(self._is_marked, points)) for points in plan)
+
+    def _without_standing_marks(self, actions: Sequence[Any]) -> List[Any]:
+        """The answer without the clicks that already stand on the board: pressing one again takes it off."""
+        kept = []
+        for action in map(_as_dict, actions):
+            points = _click_points(action)
+            if points and all(map(self._is_marked, points)):
+                continue
+            if action.get("target_bounding_boxes") and points:
+                action = {**action, "target_bounding_boxes": [
+                    b for b, at in zip(action["target_bounding_boxes"], points) if not self._is_marked(at)]}
+            kept.append(action)
+        return kept
+
+    def _remember_marks(self, actions: Sequence[Any]) -> None:
+        if not self._marks:
+            self._unmarked_board = self._round_board
+        self._marks += [at for a in actions for at in _click_points(_as_dict(a))]
 
     def _another_move_left(self, retry_mode: Optional[RetryMode]) -> bool:
         """Whether the round after a repeat can differ. At temperature 0 the same question gets the same answer,
@@ -959,6 +1046,7 @@ class PageSolver:
         self._animated_probe_done = False
         self._refused_rounds = 0
         self._submits_at_clicks = None
+        self._marks = []
         self._acted_on_board = False
         self._slid_on_board = False
         self._submitted_on_board = False
@@ -1669,12 +1757,38 @@ class PageSolver:
         _require_sync_page(page)
         scopes = _host_scopes(page, self._sel)
         for probe in self._sel.widget_probes:
-            at = next(iter(_visible_in(scopes, (probe.selector,))), None)
+            at = next((at for at in _visible_in(scopes, (probe.selector,)) if self._right_size(at, probe)), None)
             if at is None or self._already_accepted(scopes, at, probe):
                 continue
             element = _handle_of(at)
             return Widget(element, at, probe.vendor, probe.role) if element is not None else None
+        listed = _listed_frames(page, self._sel)
+        for probe in self._sel.widget_probes if listed else ():
+            for at in listed:
+                if (_answers_to(at, probe.selector) and self._right_size(at, probe)
+                        and not self._already_accepted(scopes, at, probe)):
+                    return Widget(_handle_of(at), at, probe.vendor, probe.role)
         return None
+
+    def _right_size(self, at: Any, probe: WidgetProbe) -> bool:
+        """A checkbox frame is one of the sizes its vendor draws. A URL names whose frame it is, not what it is: an
+        invisible reCAPTCHA's badge and Cloudflare's own dialogs come from the same host as the checkbox."""
+        sizes = self._sel.selectors[probe.vendor].checkbox_sizes
+        size = _frame_size(at) if sizes and probe.role == FrameRole.CHECKBOX else None
+        if size is None:
+            return True
+        within = lambda n, low, high: (low is None or low <= n) and (high is None or n <= high)  # noqa: E731
+        return any(within(size[0], *s[:2]) and within(size[1], *s[2:]) for s in sizes)
+
+    def _odd_sized_checkboxes(self, page: Any) -> List[str]:
+        """Frames a checkbox selector names, passed over for their size."""
+        ats = [*_visible_in(_host_scopes(page, self._sel), [p.selector for p in self._sel.widget_probes
+                                                            if p.role == FrameRole.CHECKBOX]),
+               *_listed_frames(page, self._sel)]
+        odd = {f"{p.vendor.value} {size[0]:.0f}x{size[1]:.0f}" for at in ats if (size := _frame_size(at))
+               for p in self._sel.widget_probes
+               if p.role == FrameRole.CHECKBOX and _answers_to(at, p.selector) and not self._right_size(at, p)}
+        return sorted(odd)
 
     def _already_accepted(self, scopes: Sequence[Any], at: Any, probe: WidgetProbe) -> bool:
         """A checkbox the vendor has already accepted is not a captcha to solve."""
@@ -1708,6 +1822,11 @@ class PageSolver:
                     "one the solver does not know: describe it as in 'A captcha the solver does not know' in "
                     "docs/usage.md. If it shows none, there is nothing to solve, or the captcha only appears after an "
                     "action such as submitting the form")
+        odd = self._odd_sized_checkboxes(page)
+        if odd:
+            return (f"{base}, BUT the page shows a frame that is not the size of a checkbox ({', '.join(odd)}). It is "
+                    "most likely a badge or a notice; if it is the checkbox, its size belongs in `checkbox_sizes` in "
+                    "captchakraken.config.json")
         framed = self._unmatched_vendor_frames(page)
         if framed:
             return (f"{base}, BUT {'/'.join(framed)} is showing a frame that matches nothing in SELECTORS. The "
@@ -2872,10 +2991,11 @@ class PageSolver:
                 return False, all_usage
             if not is_animated:
                 self._keep_pointer_screen(shot, puzzle_source, actions)
-            _log(f"executing {len(actions)} action(s)")
+            new_actions = self._without_standing_marks(actions)
+            _log(f"executing {len(new_actions)} action(s)")
             self._begin_answer()
 
-            for raw_action in actions:
+            for raw_action in new_actions:
                 self._check_deadline("action execution")
                 action = _as_dict(raw_action)
                 kind = action.get("action")
@@ -2932,6 +3052,8 @@ class PageSolver:
                 self._last_submit_frame_hash = self._element_frame_hash(element)
             elif answered and puzzle_source != Vendor.FUNCAPTCHA:
                 self._keep_plans_of_this_many_clicks(actions)
+                if not is_animated:
+                    self._remember_marks(new_actions)
         finally:
             _unlink(shot)
             held = self._animated_plan[1] if self._animated_plan else None
@@ -3225,6 +3347,15 @@ def _hostname(page: Any) -> str:
         return (urlparse(page.url).hostname or "").lower()
     except Exception:
         return ""
+
+
+def _click_points(action: Dict[str, Any]) -> List[Tuple[float, float]]:
+    """Where a click action presses, in whichever form it says so; empty for any other action."""
+    if action.get("action") != ActionKind.CLICK:
+        return []
+    boxes = action.get("target_bounding_boxes") or [b for b in (action.get("target_bounding_box"),) if b]
+    at = action.get("target_coordinates")
+    return [_bbox_center(b) for b in boxes] or ([(at[0], at[1])] if at else [])
 
 
 def _bbox_center(bbox: Sequence[float]) -> Tuple[float, float]:

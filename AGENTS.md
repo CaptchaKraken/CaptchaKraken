@@ -22,7 +22,7 @@ The model runs in one of two places. **Pick one before you install anything.**
 | Your machine | Use | Setup time |
 |---|---|---|
 | No suitable GPU | **Hosted API** | ~1 min |
-| 8 GB+ free CUDA VRAM | **Self-host: Midnight V2 4B Q4** | One command plus download |
+| A GPU with 8 GB+ free (NVIDIA, AMD or Intel on Linux), or a Mac with Apple silicon | **Self-host: Midnight V2 4B Q4** | One command plus download |
 | You already run a v2 pointer server | **Point at it** | ~1 min |
 
 Both options run the **same client code**. Only the endpoint changes. You can
@@ -40,7 +40,7 @@ download, no server.
 Add the MCP server, then call two tools:
 
 ```bash
-claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.0
+claude mcp add captchakraken -- npx -y captchakraken-mcp@0.2.1
 ```
 
 1. Call `sign_in`. It prints a link and a code. A human opens the link and
@@ -89,14 +89,14 @@ round is billed separately.
 
 ## 2B. Self-host
 
-One command installs **Midnight V2 4B Q4** and the tested vLLM stack. Use a CUDA GPU with at least 8 GB of free VRAM.
+One command installs **Midnight V2 4B Q4** and the engine that runs it here: vLLM or llama.cpp. Use a GPU with at least 8 GB (NVIDIA, AMD or Intel on Linux) or a Mac with Apple silicon.
 
 ```bash
 npx captchakraken fetch       # or: pipx run captchakraken fetch
 captchakraken demo
 ```
 
-`fetch` asks which model, which GPU and how the server should start, then installs,
+`fetch` asks which model, which GPU, which engine and how the server should start, then installs,
 downloads and starts everything. It exports nothing. To manage the server:
 
 ```bash
@@ -105,16 +105,17 @@ captchakraken status          # endpoint, model, GPU and startup mode
 captchakraken stop            # stays off until `start`, across reboots and solves
 ```
 
-With no terminal, an agent passes the answers as flags:
+With no terminal, an agent reads the choices and passes the answers as flags:
 
 | Command | Effect |
 |---|---|
+| `captchakraken fetch --list --json` | Every model, GPU, engine and startup mode, what cannot run here and why, and the recommended command. Changes nothing |
 | `captchakraken fetch --yes` | Previous answers, then the defaults |
-| `captchakraken fetch --model TwilightV2-2B --gpu 0 --startup first-solve` | Choose explicitly |
+| `captchakraken fetch --model TwilightV2-2B --gpu 0 --engine llamacpp --startup first-solve` | Choose explicitly |
 | `captchakraken fetch --dry-run` | Show what an update would change |
 
-The merged model serves `POST /v1/pointer`. GGUF builds are for advanced
-llama.cpp integrations: stock Ollama cannot evaluate v2's external pointer heads.
+The merged model serves `POST /v1/pointer`. `fetch` runs GGUF builds
+through its own llama.cpp helper: stock Ollama cannot evaluate v2's external pointer heads.
 
 ### 2C. You already run a v2 pointer server
 
@@ -264,7 +265,7 @@ browser and the tab open with nothing cleared.
 | From | Call |
 |---|---|
 | An MCP client | `solve_captcha` with `cdp_url`, plus `url_contains` when several tabs are open |
-| A shell | `npx -y -p captchakraken@5.4.1 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
+| A shell | `npx -y -p captchakraken@5.5.0 -p playwright-core@1.66.0 captchakraken attach --cdp <url> [--url-contains <text>]` |
 | TypeScript | `solveOverCdp(cdpUrl, { urlContains })`, with `playwright-core` installed |
 | Python | `solve_over_cdp(cdp_url, url_contains)`, after `pip install "captchakraken[attach]"` |
 
