@@ -1301,14 +1301,14 @@ export class CaptchaKrakenSolver {
           }
         } catch { /* a screen we could not keep simply is not history */ }
       }
-      const pressed = this.withoutStandingMarks(actionList);
-      console.log(`Executing ${pressed.length} actions.`);
+      const newActions = this.withoutStandingMarks(actionList);
+      console.log(`Executing ${newActions.length} actions.`);
       // Stop filming before we touch it. Everything from here to the vendor's verdict is our own answer
       // landing, and a frame of the board wearing our clicks is not a screen the board ever showed.
       this.animatedFilm?.pause();
       this.verdicts?.beginAnswer();
 
-      for (const action of pressed) {
+      for (const action of newActions) {
         if (action.action === ActionKind.CLICK) {
           const c = action as ClickAction;
           const bboxes = c.target_bounding_boxes ?? (c.target_bounding_box ? [c.target_bounding_box] : []);
@@ -1379,7 +1379,7 @@ export class CaptchaKrakenSolver {
         this.lastSubmitFrameHash = await this.elementFrameHash(captchaElement);
       } else if (answered && puzzleSource !== Vendor.FUNCAPTCHA) {
         this.keepPlansOfThisManyClicks(actionList);
-        if (!isAnimated) this.rememberMarks(pressed, boardHash);
+        if (!isAnimated) this.rememberMarks(newActions, boardHash);
       }
     } finally {
       await this.releasePendingBurst();

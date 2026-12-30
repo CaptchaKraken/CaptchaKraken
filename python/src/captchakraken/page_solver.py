@@ -2996,11 +2996,11 @@ class PageSolver:
                 return False, all_usage
             if not is_animated:
                 self._keep_pointer_screen(shot, puzzle_source, actions)
-            pressed = self._without_standing_marks(actions)
-            _log(f"executing {len(pressed)} action(s)")
+            new_actions = self._without_standing_marks(actions)
+            _log(f"executing {len(new_actions)} action(s)")
             self._begin_answer()
 
-            for raw_action in pressed:
+            for raw_action in new_actions:
                 self._check_deadline("action execution")
                 action = _as_dict(raw_action)
                 kind = action.get("action")
@@ -3058,7 +3058,7 @@ class PageSolver:
             elif answered and puzzle_source != Vendor.FUNCAPTCHA:
                 self._keep_plans_of_this_many_clicks(actions)
                 if not is_animated:
-                    self._remember_marks(pressed)
+                    self._remember_marks(new_actions)
         finally:
             _unlink(shot)
             held = self._animated_plan[1] if self._animated_plan else None
