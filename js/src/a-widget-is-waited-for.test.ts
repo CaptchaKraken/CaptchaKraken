@@ -54,6 +54,7 @@ async function message(loaded: string[], unmatched: string[]): Promise<string> {
   const { solver } = driver(Infinity, 0);
   solver.vendorsOnTheWire = async () => loaded;
   solver.unmatchedVendorFrames = async () => unmatched;
+  solver.oddSizedCheckboxes = async () => [];
   let text = '';
   await solver.solveImpl({}).catch((e: Error) => { text = e.message; });
   return text;

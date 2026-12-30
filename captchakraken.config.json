@@ -18,7 +18,8 @@
     "takes the first visible match in table order. `hosts` are URL substrings of",
     "the vendor's code on the wire; every other field is a list of CSS (or",
     "Playwright `xpath=`) selectors, except `response`, `checked`, `accepted` and",
-    "`fresh` (one selector each), `banners` ([selector, verdict] pairs) and",
+    "`fresh` (one selector each), `banners` ([selector, verdict] pairs),",
+    "`checkbox_sizes` (lists of four numbers) and",
     "`hold_completes`, `stills_only`, `ordered_clicks` and `decoy_holes`",
     "(true or false). `note` is for people, not the solver.",
     "",
@@ -33,6 +34,7 @@
     "hosts": "URL substrings of the vendor's code on the wire. A tripwire, not a detector: the host stays on the wire when a vendor renames its markup (see TRIBAL_KNOWLEDGE.md). BotDetect is self-hosted, so it has none.",
     "challenge": "On the host page: the open challenge. Detected first.",
     "checkbox": "On the host page: the checkbox. Detected while `response` is empty and `checked` is not showing.",
+    "checkbox_sizes": "The sizes the vendor draws its checkbox frame at, each [min width, max width, min height, max height] in CSS px before any transform; null is no limit. A frame `checkbox` matches at any other size (a badge, a hidden or challenge frame) is not the checkbox. Unset, any size is taken.",
     "enclave": "On the host page: a frame the vendor draws its other frames inside. Every host-page selector also reads the inside of a visible one.",
     "widget": "On the host page: inline widget shapes, detected last. Iframe selectors go first; a class that lives inside the frame document (.CheckboxCaptcha, .mtcap) only ever matches an inline embed.",
     "response": "On the host page: the field the vendor fills on success. Read first and unconditionally, because hCaptcha's overlay hides the anchor.",
@@ -75,6 +77,7 @@
         "iframe[src*=\"recaptcha/api2/anchor\"]:not([src*=\"size=invisible\"])",
         "iframe[src*=\"recaptcha/enterprise/anchor\"]:not([src*=\"size=invisible\"])"
       ],
+      "checkbox_sizes": [[258, 320, 70, 90], [148, 180, 130, 158]],
       "response": "[name=\"g-recaptcha-response\"]",
       "checked": ".recaptcha-checkbox-checked",
       "box": [
@@ -125,6 +128,7 @@
       "enclave": [
         "iframe[src*=\"hcaptcha\"][src*=\"frame=enclave\"]"
       ],
+      "checkbox_sizes": [[258, 320, 68, 86], [142, 174, 124, 152]],
       "response": "[name=\"h-captcha-response\"]",
       "checked": "#checkbox[aria-checked=\"true\"]",
       "box": [
@@ -156,6 +160,7 @@
         "iframe[src*=\"challenges.cloudflare.com\"]",
         ".cf-turnstile"
       ],
+      "checkbox_sizes": [[258, null, 55, 75], [120, 165, 110, 150]],
       "response": "[name=\"cf-turnstile-response\"]"
     },
     "geetest": {

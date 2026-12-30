@@ -5,6 +5,15 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Cloudflare checkbox in a closed shadow root is found.** No selector reaches
+  into one, so a full-page Cloudflare check ended in "drew no widget". The driver
+  now also looks through the browser's own list of frames.
+- **A reCAPTCHA, hCaptcha or Turnstile frame is taken for the checkbox only at a
+  size the vendor draws one at**, so a badge or a notice is not clicked. The sizes
+  are `checkbox_sizes` in `captchakraken.config.json`.
+
 ## [5.5.0] - 2026-12-29
 
 ### Added

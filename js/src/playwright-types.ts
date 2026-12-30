@@ -30,7 +30,7 @@ export interface PlaywrightElementHandle {
 
   inputValue(): Promise<string>;
 
-  evaluate<R>(pageFunction: (element: Element) => R): Promise<R>;
+  evaluate<R>(pageFunction: (element: Element, arg?: any) => R, arg?: unknown): Promise<R>;
 }
 
 /** The subset of Playwright's Locator the driver needs. `filter({ visible })` is Playwright 1.51+. */
@@ -57,6 +57,12 @@ export interface PlaywrightFrame extends PlaywrightScope {
 
   /** Optional: the frames nested in this one (Playwright and Puppeteer both have it), searched for a vendor's `board`. */
   childFrames?(): PlaywrightFrame[];
+
+  /** Optional, with `Page.frames`: the frame around this one, null for the page's own. */
+  parentFrame?(): PlaywrightFrame | null;
+
+  /** Optional, with `Page.frames`: the iframe element that holds this frame. */
+  frameElement?(): Promise<PlaywrightElementHandle | null>;
 
   waitForSelector(
     selector: string,
@@ -141,6 +147,9 @@ export interface PlaywrightPage extends PlaywrightScope {
   on?<E extends keyof PageNetworkEvents>(event: E, listener: (heard: PageNetworkEvents[E]) => void): unknown;
 
   off?<E extends keyof PageNetworkEvents>(event: E, listener: (heard: PageNetworkEvents[E]) => void): unknown;
+
+  /** Optional: every frame on the page. Without it a widget in a closed shadow root is not found. */
+  frames?(): PlaywrightFrame[];
 
   /** Optional: its hostname names the site on hosted requests. */
   url?(): string;

@@ -16,6 +16,11 @@ export interface VendorSelectors {
   readonly challenge?: readonly string[];
   /** On the host page: the checkbox. Detected while `response` is empty and `checked` is not showing. */
   readonly checkbox?: readonly string[];
+  /**
+   * The sizes the vendor draws its checkbox frame at: [min width, max width, min height, max height] in CSS px, null
+   * for no limit. A frame `checkbox` matches at any other size is not the checkbox. Unset, any size is taken.
+   */
+  readonly checkboxSizes?: ReadonlyArray<readonly (number | null)[]>;
   /** On the host page: a frame the vendor draws its other frames inside. Every host-page selector also reads the inside of a visible one. */
   readonly enclave?: readonly string[];
   /** On the host page: inline widget shapes, detected last. Iframe selectors go first; a class that lives inside the frame document (.CheckboxCaptcha, .mtcap) only ever matches an inline embed. */
@@ -123,8 +128,8 @@ export interface SelectorConfig {
 const GENERIC = ['submit_text', 'text_input', 'slider_handle', 'piece', 'feedback'] as const;
 type GenericKey = (typeof GENERIC)[number];
 // The file is spelled as the Python port's fields; these are camelCase here.
-const CAMEL: Record<string, string> = { text_input: 'textInput', slider_handle: 'sliderHandle', hold_completes: 'holdCompletes', stills_only: 'stillsOnly', ordered_clicks: 'orderedClicks', decoy_holes: 'decoyHoles' };
-const FIELDS = ['hosts', 'challenge', 'checkbox', 'enclave', 'widget', 'response', 'checked', 'box', 'busy', 'accepted', 'fresh',
+const CAMEL: Record<string, string> = { text_input: 'textInput', slider_handle: 'sliderHandle', hold_completes: 'holdCompletes', stills_only: 'stillsOnly', ordered_clicks: 'orderedClicks', decoy_holes: 'decoyHoles', checkbox_sizes: 'checkboxSizes' };
+const FIELDS = ['hosts', 'challenge', 'checkbox', 'checkbox_sizes', 'enclave', 'widget', 'response', 'checked', 'box', 'busy', 'accepted', 'fresh',
   'images', 'tiles', 'submit', 'banners', 'blocked', 'passive', 'text_input', 'slider_handle', 'bar', 'board', 'piece', 'band', 'refresh', 'hold_completes', 'stills_only', 'ordered_clicks', 'decoy_holes'];
 const ONE = new Set(['response', 'checked', 'accepted', 'fresh']);
 const BANNERS = new Set<string>(Object.values(RecaptchaBanner));
@@ -153,6 +158,12 @@ function entry(where: string, raw: unknown, hostsRequired = true): VendorSelecto
     } else if (key === 'hold_completes' || key === 'stills_only' || key === 'ordered_clicks' || key === 'decoy_holes') {
       if (typeof value !== 'boolean') throw new SelectorConfigError(`${at}: must be true or false`);
       if (value) out[name] = value;
+    } else if (key === 'checkbox_sizes') {
+      if (!Array.isArray(value) || !value.every((size) => Array.isArray(size) && size.length === 4
+          && size.every((n) => n === null || typeof n === 'number'))) {
+        throw new SelectorConfigError(`${at}: must be a list of [min width, max width, min height, max height], each a number or null`);
+      }
+      if (value.length) out[name] = value;
     } else if (key === 'banners') {
       if (!Array.isArray(value)) throw new SelectorConfigError(`${at}: must be a list of [selector, verdict] pairs`);
       out[name] = value.map((pair, i) => {

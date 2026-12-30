@@ -23,6 +23,9 @@ class VendorSelectors:
     challenge: Sequence[str] = ()
     # On the host page: the checkbox. Detected while `response` is empty and `checked` is not showing.
     checkbox: Sequence[str] = ()
+    # The sizes the vendor draws its checkbox frame at: (min width, max width, min height, max height) in CSS px, None
+    # for no limit. A frame `checkbox` matches at any other size is not the checkbox. Unset, any size is taken.
+    checkbox_sizes: Sequence[Tuple[Optional[float], ...]] = ()
     # On the host page: a frame the vendor draws its other frames inside. Every host-page selector also reads the
     # inside of a visible one.
     enclave: Sequence[str] = ()
@@ -145,6 +148,14 @@ def _entry(where: str, raw: Any, hosts_required: bool = True) -> VendorSelectors
             if not isinstance(value, bool):
                 raise SelectorConfigError(f"{at}: must be true or false")
             kw[key] = value
+        elif key == "checkbox_sizes":
+            if not isinstance(value, list) or not all(
+                    isinstance(size, list) and len(size) == 4
+                    and all(n is None or (isinstance(n, (int, float)) and not isinstance(n, bool)) for n in size)
+                    for size in value):
+                raise SelectorConfigError(
+                    f"{at}: must be a list of [min width, max width, min height, max height], each a number or null")
+            kw[key] = tuple(tuple(size) for size in value)
         elif key == "banners":
             if not isinstance(value, list):
                 raise SelectorConfigError(f"{at}: must be a list of [selector, verdict] pairs")

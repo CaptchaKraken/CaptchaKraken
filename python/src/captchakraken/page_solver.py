@@ -549,6 +549,62 @@ def _visible_in(scopes: Sequence[Any], selectors: Sequence[str]) -> List[Any]:
     return [at for scope in scopes for at in _visible(scope, selectors)]
 
 
+class _FrameAt:
+    """A frame taken from the browser's own list, in the shape of the locator detection would have found it by."""
+
+    def __init__(self, element: Any, frame: Any) -> None:
+        self._element, self._frame = element, frame
+
+    def element_handle(self, timeout: Optional[float] = None) -> Any:
+        return self._element
+
+    def locator(self, selector: str) -> Any:
+        return self._frame.locator(selector)
+
+
+def _listed_frames(page: Any, sel: SelectorTable) -> List[_FrameAt]:
+    """Every visible vendor frame the BROWSER lists, wherever the page put it. Cloudflare draws its checkbox in a closed
+    shadow root, which no selector reaches into in an ordinary browser. A frame inside a vendor's own frame is part of
+    that widget, not another one. An adapter that lists no frames finds none."""
+    hosts = [h for _, v in sel.vendors for h in v.hosts]
+    found: List[_FrameAt] = []
+    try:
+        frames = [f for f in page.frames if any(h in f.url for h in hosts)]
+    except Exception:
+        return found
+    for frame in frames:
+        try:
+            element, inside = frame.frame_element(), frame.parent_frame
+            shown = element.is_visible()
+            # Each frame around it has to show too: visibility is judged within one document.
+            for _ in range(FRAME_DEPTH):
+                if not shown or inside is None or inside.parent_frame is None:
+                    break
+                shown = not any(h in inside.url for h in hosts) and inside.frame_element().is_visible()
+                inside = inside.parent_frame
+            if shown:
+                found.append(_FrameAt(element, frame))
+        except Exception:
+            continue
+    return found
+
+
+def _answers_to(at: Any, selector: str) -> bool:
+    try:
+        return _handle_of(at).evaluate("(el, selector) => el.matches(selector)", selector) is True
+    except Exception:
+        return False
+
+
+def _frame_size(at: Any) -> Optional[Tuple[float, float]]:
+    """A frame's own size in CSS px, before any transform. None for an element that is no frame, or cannot be asked."""
+    try:
+        size = _handle_of(at).evaluate("el => el.tagName === 'IFRAME' ? [el.offsetWidth, el.offsetHeight] : null")
+        return (float(size[0]), float(size[1])) if size else None
+    except Exception:
+        return None
+
+
 def _input_value(handle: Any) -> str:
     try:
         return str(handle.input_value() or "")
@@ -1669,12 +1725,38 @@ class PageSolver:
         _require_sync_page(page)
         scopes = _host_scopes(page, self._sel)
         for probe in self._sel.widget_probes:
-            at = next(iter(_visible_in(scopes, (probe.selector,))), None)
+            at = next((at for at in _visible_in(scopes, (probe.selector,)) if self._right_size(at, probe)), None)
             if at is None or self._already_accepted(scopes, at, probe):
                 continue
             element = _handle_of(at)
             return Widget(element, at, probe.vendor, probe.role) if element is not None else None
+        listed = _listed_frames(page, self._sel)
+        for probe in self._sel.widget_probes if listed else ():
+            for at in listed:
+                if (_answers_to(at, probe.selector) and self._right_size(at, probe)
+                        and not self._already_accepted(scopes, at, probe)):
+                    return Widget(_handle_of(at), at, probe.vendor, probe.role)
         return None
+
+    def _right_size(self, at: Any, probe: WidgetProbe) -> bool:
+        """A checkbox frame is one of the sizes its vendor draws. A URL names whose frame it is, not what it is: an
+        invisible reCAPTCHA's badge and Cloudflare's own dialogs come from the same host as the checkbox."""
+        sizes = self._sel.selectors[probe.vendor].checkbox_sizes
+        size = _frame_size(at) if sizes and probe.role == FrameRole.CHECKBOX else None
+        if size is None:
+            return True
+        within = lambda n, low, high: (low is None or low <= n) and (high is None or n <= high)  # noqa: E731
+        return any(within(size[0], *s[:2]) and within(size[1], *s[2:]) for s in sizes)
+
+    def _odd_sized_checkboxes(self, page: Any) -> List[str]:
+        """Frames a checkbox selector names, passed over for their size."""
+        ats = [*_visible_in(_host_scopes(page, self._sel), [p.selector for p in self._sel.widget_probes
+                                                            if p.role == FrameRole.CHECKBOX]),
+               *_listed_frames(page, self._sel)]
+        odd = {f"{p.vendor.value} {size[0]:.0f}x{size[1]:.0f}" for at in ats if (size := _frame_size(at))
+               for p in self._sel.widget_probes
+               if p.role == FrameRole.CHECKBOX and _answers_to(at, p.selector) and not self._right_size(at, p)}
+        return sorted(odd)
 
     def _already_accepted(self, scopes: Sequence[Any], at: Any, probe: WidgetProbe) -> bool:
         """A checkbox the vendor has already accepted is not a captcha to solve."""
@@ -1708,6 +1790,11 @@ class PageSolver:
                     "one the solver does not know: describe it as in 'A captcha the solver does not know' in "
                     "docs/usage.md. If it shows none, there is nothing to solve, or the captcha only appears after an "
                     "action such as submitting the form")
+        odd = self._odd_sized_checkboxes(page)
+        if odd:
+            return (f"{base}, BUT the page shows a frame that is not the size of a checkbox ({', '.join(odd)}). It is "
+                    "most likely a badge or a notice; if it is the checkbox, its size belongs in `checkbox_sizes` in "
+                    "captchakraken.config.json")
         framed = self._unmatched_vendor_frames(page)
         if framed:
             return (f"{base}, BUT {'/'.join(framed)} is showing a frame that matches nothing in SELECTORS. The "
