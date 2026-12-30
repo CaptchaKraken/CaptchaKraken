@@ -109,7 +109,8 @@ answers with a frame number the driver then waits for on screen.
 | `docs/assets/logo-light.svg` | Logo for light backgrounds; the root README's default. |
 | `docs/assets/logo-dark.svg` | Logo for dark backgrounds, picked by `prefers-color-scheme`. |
 | `docs/assets/logo-card.png` | Square raster logo, used by the npm, PyPI and MCP package READMEs, which cannot rely on relative paths. |
-| `docs/assets/sponsors/wandersim.webp` | WanderSim's sponsor banner, shown under the root README's tagline. |
+| `docs/assets/sponsors/wandersim.gif` | WanderSim's animated sponsor banner, shown under the root README's tagline. |
+| `docs/assets/sponsors/wandersim.png` | The still version of that banner, for readers who ask for reduced motion. |
 | `docs/assets/demo/recaptcha_4x4.webp` | Animated clip of a live reCAPTCHA 4×4 tile grid solve, shown in the npm and PyPI READMEs. |
 | `docs/assets/demo/recaptcha_3x3.webp` | Animated clip of a live reCAPTCHA 3×3 tile grid solve, shown in the npm and PyPI READMEs. |
 | `docs/assets/demo/canvas_drag.webp` | Animated clip of a live Canvas drag puzzle solve, shown in the npm and PyPI READMEs. |

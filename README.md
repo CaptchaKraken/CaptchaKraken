@@ -13,8 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://wandersim.lol"><img src="./docs/assets/sponsors/wandersim.webp" alt="WanderSim: one key, all models" width="600"></a><br>
-  <sub>Sponsored by <a href="https://wandersim.lol"><b>WanderSim</b></a>: frontier and abliterated AI models on one OpenAI-compatible API key and one prepaid balance.<br>We only take sponsors whose products we use and trust ourselves.</sub>
+  <a href="https://wandersim.lol/kraken">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="./docs/assets/sponsors/wandersim.png">
+      <img src="./docs/assets/sponsors/wandersim.gif" alt="WanderSim. One API. Many models." width="480">
+    </picture>
+  </a><br>
+  <sub>Sponsored by <a href="https://wandersim.lol/kraken"><b>WanderSim</b></a>: frontier and abliterated AI models on one OpenAI-compatible API key and one prepaid balance.<br>We only take sponsors whose products we use and trust ourselves.<br>If you've gotten value out of CaptchaKraken, support us via our referral link: <a href="https://wandersim.lol/kraken">https://wandersim.lol/kraken</a></sub>
 </p>
 
 <p align="center">
