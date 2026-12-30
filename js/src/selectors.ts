@@ -20,7 +20,7 @@ export interface VendorSelectors {
    * The sizes the vendor draws its checkbox frame at: [min width, max width, min height, max height] in CSS px, null
    * for no limit. A frame `checkbox` matches at any other size is not the checkbox. Unset, any size is taken.
    */
-  readonly checkboxSizes?: ReadonlyArray<readonly (number | null)[]>;
+  readonly checkboxSizes?: ReadonlyArray<readonly [number | null, number | null, number | null, number | null]>;
   /** On the host page: a frame the vendor draws its other frames inside. Every host-page selector also reads the inside of a visible one. */
   readonly enclave?: readonly string[];
   /** On the host page: inline widget shapes, detected last. Iframe selectors go first; a class that lives inside the frame document (.CheckboxCaptcha, .mtcap) only ever matches an inline embed. */
@@ -144,6 +144,12 @@ function strings(where: string, value: unknown): readonly string[] {
   return value;
 }
 
+function isSize(size: unknown): boolean {
+  if (!Array.isArray(size) || size.length !== 4 || !size.every((n) => n === null || (Number.isFinite(n) && n >= 0))) return false;
+  const [w0, w1, h0, h1] = size;
+  return (w0 === null || w1 === null || w0 <= w1) && (h0 === null || h1 === null || h0 <= h1);
+}
+
 function entry(where: string, raw: unknown, hostsRequired = true): VendorSelectors {
   if (!isObject(raw)) throw new SelectorConfigError(`${where}: must be an object`);
   const out: Record<string, unknown> = {};
@@ -159,9 +165,8 @@ function entry(where: string, raw: unknown, hostsRequired = true): VendorSelecto
       if (typeof value !== 'boolean') throw new SelectorConfigError(`${at}: must be true or false`);
       if (value) out[name] = value;
     } else if (key === 'checkbox_sizes') {
-      if (!Array.isArray(value) || !value.every((size) => Array.isArray(size) && size.length === 4
-          && size.every((n) => n === null || typeof n === 'number'))) {
-        throw new SelectorConfigError(`${at}: must be a list of [min width, max width, min height, max height], each a number or null`);
+      if (!Array.isArray(value) || !value.every(isSize)) {
+        throw new SelectorConfigError(`${at}: must be a list of [min width, max width, min height, max height], each a number from 0 or null, no minimum above its maximum`);
       }
       if (value.length) out[name] = value;
     } else if (key === 'banners') {

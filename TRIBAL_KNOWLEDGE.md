@@ -627,7 +627,7 @@ After the click the round waits, on DOM signals, for the challenge frame or the
 checked state — without that wait the next round found the checkbox still up and
 clicked it again.
 
-**Every Turnstile frame is in a closed shadow root.** Measured 2026-12-30 in Chrome
+**Turnstile draws its checkbox frame in a closed shadow root.** Measured 2026-12-30 in Chrome
 and Camoucat: `iframe[src*="challenges.cloudflare.com"]` matched none of them, and
 a widget was found only by its `.cf-turnstile` container, which a full-page
 Cloudflare check does not have. The browser still lists the frame, so when no

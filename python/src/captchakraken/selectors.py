@@ -23,9 +23,6 @@ class VendorSelectors:
     challenge: Sequence[str] = ()
     # On the host page: the checkbox. Detected while `response` is empty and `checked` is not showing.
     checkbox: Sequence[str] = ()
-    # The sizes the vendor draws its checkbox frame at: (min width, max width, min height, max height) in CSS px, None
-    # for no limit. A frame `checkbox` matches at any other size is not the checkbox. Unset, any size is taken.
-    checkbox_sizes: Sequence[Tuple[Optional[float], ...]] = ()
     # On the host page: a frame the vendor draws its other frames inside. Every host-page selector also reads the
     # inside of a visible one.
     enclave: Sequence[str] = ()
@@ -92,6 +89,9 @@ class VendorSelectors:
     decoy_holes: bool = False
     # On the host page: the checkbox is still working on a click, or on its own. It is waited out, never clicked again.
     busy: Sequence[str] = ()
+    # The sizes the vendor draws its checkbox frame at: (min width, max width, min height, max height) in CSS px, None
+    # for no limit. A frame `checkbox` matches at any other size is not the checkbox. Unset, any size is taken.
+    checkbox_sizes: Sequence[Tuple[Optional[float], Optional[float], Optional[float], Optional[float]]] = ()
 
 
 #: The default config: the repository's own `captchakraken.config.json` when this package runs from a checkout, so an
@@ -130,6 +130,14 @@ def _strings(where: str, value: Any) -> Tuple[str, ...]:
     return tuple(value)
 
 
+def _is_size(size: Any) -> bool:
+    if not isinstance(size, list) or len(size) != 4:
+        return False
+    if not all(n is None or (isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n < float("inf")) for n in size):
+        return False
+    return all(low is None or high is None or low <= high for low, high in (size[:2], size[2:]))
+
+
 def _entry(where: str, raw: Any, hosts_required: bool = True) -> VendorSelectors:
     if not isinstance(raw, Mapping):
         raise SelectorConfigError(f"{where}: must be an object")
@@ -149,12 +157,9 @@ def _entry(where: str, raw: Any, hosts_required: bool = True) -> VendorSelectors
                 raise SelectorConfigError(f"{at}: must be true or false")
             kw[key] = value
         elif key == "checkbox_sizes":
-            if not isinstance(value, list) or not all(
-                    isinstance(size, list) and len(size) == 4
-                    and all(n is None or (isinstance(n, (int, float)) and not isinstance(n, bool)) for n in size)
-                    for size in value):
-                raise SelectorConfigError(
-                    f"{at}: must be a list of [min width, max width, min height, max height], each a number or null")
+            if not isinstance(value, list) or not all(map(_is_size, value)):
+                raise SelectorConfigError(f"{at}: must be a list of [min width, max width, min height, max height], "
+                                          "each a number from 0 or null, no minimum above its maximum")
             kw[key] = tuple(tuple(size) for size in value)
         elif key == "banners":
             if not isinstance(value, list):

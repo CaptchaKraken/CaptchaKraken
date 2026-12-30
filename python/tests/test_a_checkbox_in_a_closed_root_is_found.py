@@ -73,7 +73,8 @@ def test_a_frame_of_any_other_size_is_not_the_checkbox(url, size):
     f = Frame(url, size, parent=MAIN)
     assert _detect(Page([MAIN, f])) is None
     assert _detect(Page([MAIN, f], [f])) is None
-    assert f"{size[0]}x{size[1]}" in PageSolver(config=PageSolverConfig())._no_widget_message(Loaded([MAIN, f]))
+    text = PageSolver(config=PageSolverConfig())._no_widget_message(Loaded([MAIN, f]))
+    assert "not the size of a checkbox" in text and f"{size[0]}x{size[1]}" in text
 
 
 class Loaded(Page):
@@ -94,6 +95,10 @@ def test_a_hidden_frame_and_one_inside_a_hidden_frame_are_not_shown():
     assert _detect(Page([MAIN, Frame(CF, (300, 65), visible=False, parent=MAIN)])) is None
     assert _detect(Page([MAIN, hidden, Frame(CF, (300, 65), parent=hidden)])) is None
     assert _detect(Page([MAIN, shown, Frame(CF, (300, 65), parent=shown)])) is not None
+    deep = hidden
+    for _ in range(6):
+        deep = Frame("https://shop.example/embed", (600, 400), parent=deep)
+    assert _detect(Page([MAIN, Frame(CF, (300, 65), parent=deep)])) is None
 
 
 def test_a_frame_inside_the_vendors_own_frame_is_part_of_that_widget():
@@ -105,7 +110,7 @@ def test_a_page_that_lists_no_frames_still_works():
     assert _detect(fake_scope([])) is None
 
 
-@pytest.mark.parametrize("sizes", [[[300, 65]], [["300", 320, 60, 70]], "300x65", [[True, 1, 1, 1]]])
+@pytest.mark.parametrize("sizes", [[[300, 65]], [["300", 320, 60, 70]], "300x65", [[True, 1, 1, 1]], [[320, 258, 70, 90]], [[-1, 5, 1, 1]]])
 def test_a_size_that_is_not_four_numbers_is_named(sizes):
     with pytest.raises(SelectorConfigError, match="turnstile.checkbox_sizes"):
         load_config({"vendors": {"turnstile": {"hosts": [], "checkbox_sizes": sizes}}})

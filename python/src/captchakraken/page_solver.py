@@ -577,9 +577,7 @@ def _listed_frames(page: Any, sel: SelectorTable) -> List[_FrameAt]:
             element, inside = frame.frame_element(), frame.parent_frame
             shown = element.is_visible()
             # Each frame around it has to show too: visibility is judged within one document.
-            for _ in range(FRAME_DEPTH):
-                if not shown or inside is None or inside.parent_frame is None:
-                    break
+            while shown and inside is not None and inside.parent_frame is not None:
                 shown = not any(h in inside.url for h in hosts) and inside.frame_element().is_visible()
                 inside = inside.parent_frame
             if shown:

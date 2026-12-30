@@ -244,7 +244,7 @@ const listedFrames = async (page: Page, sel: SelectorTable): Promise<Locator[]> 
       if (!el || !(await el.isVisible())) return null;
       // Each frame around it has to show too: visibility is judged within one document.
       let inside = frame.parentFrame?.() ?? null;
-      for (let depth = 0; depth < FRAME_DEPTH && inside?.parentFrame?.(); depth++) {
+      while (inside?.parentFrame?.()) {
         if (vendors(inside) || !(await (await inside.frameElement?.())?.isVisible())) return null;
         inside = inside.parentFrame();
       }

@@ -54,7 +54,9 @@ test('a frame of any other size is not the checkbox', async () => {
     const f = frame(src, size, MAIN);
     assert.equal(await detect(page([MAIN, f])), null);
     assert.equal(await detect(page([MAIN, f], [f])), null);
-    assert.match((await (new CaptchaKrakenSolver({}) as any).oddSizedCheckboxes(page([MAIN, f]))).join(), new RegExp(`${size[0]}x${size[1]}`));
+    const solver = new CaptchaKrakenSolver({}) as any;
+    solver.vendorsOnTheWire = async () => ['loaded'];
+    assert.match(await solver.noWidgetMessage(page([MAIN, f]), 0), new RegExp(`not the size of a checkbox \\(\\w+ ${size[0]}x${size[1]}\\)`));
   }
 });
 
@@ -68,6 +70,9 @@ test('a hidden frame, and one inside a hidden frame, are not shown', async () =>
   assert.equal(await detect(page([MAIN, frame(CF, [300, 65], MAIN, false)])), null);
   assert.equal(await detect(page([MAIN, frame(CF, [300, 65], embed(false))])), null);
   assert.ok(await detect(page([MAIN, frame(CF, [300, 65], embed(true))])));
+  let deep = embed(false);
+  for (let i = 0; i < 6; i++) deep = frame('https://shop.example/embed', [600, 400], deep);
+  assert.equal(await detect(page([MAIN, frame(CF, [300, 65], deep)])), null);
 });
 
 test("a frame inside the vendor's own frame is part of that widget", async () => {
@@ -91,7 +96,7 @@ test('the Puppeteer adapter lists the frames too', async () => {
 });
 
 test('a size that is not four numbers is named', () => {
-  for (const sizes of [[[300, 65]], [['300', 320, 60, 70]], '300x65']) {
+  for (const sizes of [[[300, 65]], [['300', 320, 60, 70]], '300x65', [[true, 1, 1, 1]], [[320, 258, 70, 90]], [[-1, 5, 1, 1]]]) {
     assert.throws(() => loadConfig({ vendors: { turnstile: { hosts: [], checkbox_sizes: sizes } } } as any),
       (e: Error) => e instanceof SelectorConfigError && /turnstile\.checkbox_sizes/.test(e.message));
   }

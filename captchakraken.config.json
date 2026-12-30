@@ -19,7 +19,7 @@
     "the vendor's code on the wire; every other field is a list of CSS (or",
     "Playwright `xpath=`) selectors, except `response`, `checked`, `accepted` and",
     "`fresh` (one selector each), `banners` ([selector, verdict] pairs),",
-    "`checkbox_sizes` (lists of four numbers) and",
+    "`checkbox_sizes` (lists of four limits, null for none) and",
     "`hold_completes`, `stills_only`, `ordered_clicks` and `decoy_holes`",
     "(true or false). `note` is for people, not the solver.",
     "",
