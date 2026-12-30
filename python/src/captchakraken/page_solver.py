@@ -869,35 +869,30 @@ class PageSolver:
         self._exchanges_at_answer = self._verdicts.exchanges if self._verdicts else 0
         return False
 
-    def _is_marked(self, bbox: Sequence[float]) -> bool:
-        x, y = _bbox_center(bbox)
-        return any(abs(x - mx) <= SAME_MARK and abs(y - my) <= SAME_MARK for mx, my in self._marks)
+    def _is_marked(self, point: Tuple[float, float]) -> bool:
+        return any(abs(point[0] - x) <= SAME_MARK and abs(point[1] - y) <= SAME_MARK for x, y in self._marks)
 
     def _is_all_marked(self, actions: Sequence[Any]) -> bool:
-        plan = [_as_dict(a) for a in actions]
-        return bool(self._marks and plan) and all(
-            a.get("action") == ActionKind.CLICK and a.get("target_bounding_boxes")
-            and all(map(self._is_marked, a["target_bounding_boxes"])) for a in plan)
+        plan = [_click_points(_as_dict(a)) for a in actions]
+        return bool(self._marks and plan) and all(points and all(map(self._is_marked, points)) for points in plan)
 
     def _without_standing_marks(self, actions: Sequence[Any]) -> List[Any]:
         """The answer without the clicks that already stand on the board: pressing one again takes it off."""
-        if not self._marks:
-            return list(actions)
         kept = []
         for action in map(_as_dict, actions):
-            boxes = action.get("target_bounding_boxes")
-            if action.get("action") == ActionKind.CLICK and boxes:
-                action = {**action, "target_bounding_boxes": [b for b in boxes if not self._is_marked(b)]}
-                if not action["target_bounding_boxes"]:
-                    continue
+            points = _click_points(action)
+            if points and all(map(self._is_marked, points)):
+                continue
+            if action.get("target_bounding_boxes") and points:
+                action = {**action, "target_bounding_boxes": [
+                    b for b, at in zip(action["target_bounding_boxes"], points) if not self._is_marked(at)]}
             kept.append(action)
         return kept
 
     def _remember_marks(self, actions: Sequence[Any]) -> None:
         if not self._marks:
             self._unmarked_board = self._round_board
-        self._marks += [_bbox_center(b) for a in map(_as_dict, actions) if a.get("action") == ActionKind.CLICK
-                        for b in a.get("target_bounding_boxes") or []]
+        self._marks += [at for a in actions for at in _click_points(_as_dict(a))]
 
     def _another_move_left(self, retry_mode: Optional[RetryMode]) -> bool:
         """Whether the round after a repeat can differ. At temperature 0 the same question gets the same answer,
@@ -3352,6 +3347,15 @@ def _hostname(page: Any) -> str:
         return (urlparse(page.url).hostname or "").lower()
     except Exception:
         return ""
+
+
+def _click_points(action: Dict[str, Any]) -> List[Tuple[float, float]]:
+    """Where a click action presses, in whichever form it says so; empty for any other action."""
+    if action.get("action") != ActionKind.CLICK:
+        return []
+    boxes = action.get("target_bounding_boxes") or [b for b in (action.get("target_bounding_box"),) if b]
+    at = action.get("target_coordinates")
+    return [_bbox_center(b) for b in boxes] or ([(at[0], at[1])] if at else [])
 
 
 def _bbox_center(bbox: Sequence[float]) -> Tuple[float, float]:

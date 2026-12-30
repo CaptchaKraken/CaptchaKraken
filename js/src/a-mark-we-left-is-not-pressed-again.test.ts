@@ -55,3 +55,19 @@ test('a new solve keeps no marks', () => {
   solver.resetSolveState();
   assert.deepEqual(press(solver, answer([0.19, 0.48], [0.78, 0.71])), [[0.19, 0.48], [0.78, 0.71]]);
 });
+
+test('a refreshed board keeps no marks', () => {
+  const solver = onASilentBoard();
+  press(solver, answer([0.19, 0.48], [0.49, 0.71]), 'clean');
+  solver.noteAnswer([{ action: 'refresh' }], null, 'marked');
+  assert.deepEqual(press(solver, answer([0.19, 0.48], [0.78, 0.71]), 'another'), [[0.19, 0.48], [0.78, 0.71]]);
+});
+
+test('a click given as one box or a point leaves a mark too', () => {
+  for (const form of [{ target_bounding_box: [0.19, 0.48, 0.214, 0.504] }, { target_coordinates: [0.202, 0.492] }]) {
+    const solver = onASilentBoard();
+    solver.noteAnswer([{ action: 'click', ...form }], null, 'clean');
+    solver.rememberMarks([{ action: 'click', ...form }], 'clean');
+    assert.equal(press(solver, answer([0.194, 0.485])), null);
+  }
+});

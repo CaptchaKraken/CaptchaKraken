@@ -70,3 +70,20 @@ def test_a_fresh_board_keeps_no_marks():
     _press(solver, answer((0.19, 0.48), (0.49, 0.71)))
     solver._fresh_board()
     assert _press(solver, answer((0.19, 0.48), (0.78, 0.71))) == [(0.19, 0.48), (0.78, 0.71)]
+
+
+def test_a_refreshed_board_keeps_no_marks():
+    solver = _solver()
+    _press(solver, answer((0.19, 0.48), (0.49, 0.71)))
+    solver._note_answer([{"action": "refresh"}], None)
+    solver._round_board = "another"
+    assert _press(solver, answer((0.19, 0.48), (0.78, 0.71))) == [(0.19, 0.48), (0.78, 0.71)]
+
+
+def test_a_click_given_as_one_box_or_a_point_leaves_a_mark_too():
+    for form in ({"target_bounding_box": [0.19, 0.48, 0.214, 0.504]}, {"target_coordinates": [0.202, 0.492]}):
+        solver = _solver()
+        solver._note_answer([{"action": "click", **form}], None)
+        solver._remember_marks([{"action": "click", **form}])
+        solver._round_board = "marked"
+        assert _press(solver, answer((0.194, 0.485))) is None

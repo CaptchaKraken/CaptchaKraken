@@ -171,6 +171,12 @@ export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth =
 const visible = async (scope: Scope, selectors: readonly string[]): Promise<Locator[]> =>
   (await Promise.all(selectors.map((s) => scope.locator(s).filter({ visible: true }).all().catch(() => [])))).flat();
 /** The presses in a plan made only of clicks; null for a plan with any other action in it. */
+/** Where a click action presses, in whichever form it says so; empty for any other action. */
+const clickPoints = (a: any): [number, number][] => {
+  if (a?.action !== ActionKind.CLICK) return [];
+  const boxes: Corners[] = a.target_bounding_boxes?.length ? a.target_bounding_boxes : [a.target_bounding_box].filter(Boolean);
+  return boxes.length ? boxes.map(bboxCenter) : [a.target_coordinates].filter(Boolean).map(([x, y]) => [x, y]);
+};
 const clickCount = (actions: any[]): number | null => actions.length && actions.every((a) => a?.action === ActionKind.CLICK)
   ? actions.reduce((n, a) => n + (a.target_bounding_boxes?.length ?? 1), 0)
   : null;
@@ -2725,29 +2731,24 @@ export class CaptchaKrakenSolver {
     return false;
   }
 
-  private isMarked(bbox: Corners): boolean {
-    const [x, y] = bboxCenter(bbox);
+  private isMarked([x, y]: [number, number]): boolean {
     return this.marks.some(([mx, my]) => Math.abs(x - mx) <= SAME_MARK && Math.abs(y - my) <= SAME_MARK);
   }
 
   private isAllMarked(actions: any[]): boolean {
-    return this.marks.length > 0 && actions.length > 0 && actions.every((a) => a?.action === ActionKind.CLICK
-      && a.target_bounding_boxes?.length && a.target_bounding_boxes.every((b: Corners) => this.isMarked(b)));
+    return this.marks.length > 0 && actions.length > 0
+      && actions.map(clickPoints).every((points) => points.length > 0 && points.every((at) => this.isMarked(at)));
   }
 
   /** The answer without the clicks that already stand on the board: pressing one again takes it off. */
   private withoutStandingMarks(actions: any[]): any[] {
-    if (!this.marks.length) return actions;
-    return actions
-      .map((a) => (a?.action === ActionKind.CLICK && a.target_bounding_boxes?.length
-        ? { ...a, target_bounding_boxes: a.target_bounding_boxes.filter((b: Corners) => !this.isMarked(b)) } : a))
-      .filter((a) => a?.action !== ActionKind.CLICK || !a.target_bounding_boxes || a.target_bounding_boxes.length);
+    return actions.filter((a) => !this.isAllMarked([a])).map((a) => (clickPoints(a).length && a.target_bounding_boxes?.length
+      ? { ...a, target_bounding_boxes: a.target_bounding_boxes.filter((b: Corners) => !this.isMarked(bboxCenter(b))) } : a));
   }
 
   private rememberMarks(actions: any[], boardHash: string): void {
     if (!this.marks.length) this.unmarkedBoard = boardHash;
-    this.marks.push(...actions.filter((a) => a?.action === ActionKind.CLICK)
-      .flatMap((a) => (a.target_bounding_boxes ?? []).map(bboxCenter)));
+    this.marks.push(...actions.flatMap(clickPoints));
   }
 
   /** Whether the round after a repeat can differ. At temperature 0 the same question gets the same answer, so it
