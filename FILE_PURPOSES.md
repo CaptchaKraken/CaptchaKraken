@@ -257,6 +257,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/no-progress.test.ts` | A solve that repeats itself stops instead of running the clock out. |
 | `js/src/repeated-answer.test.ts` | A board that cycles was being solved as a still, forever. |
 | `js/src/a-board-that-submits-itself-keeps-its-count.test.ts` | A click board with no Verify submits at a count, so a fallback plan of another count is dropped. |
+| `js/src/a-mark-we-left-is-not-pressed-again.test.ts` | On a board that has not submitted yet, an answer presses only what our earlier clicks have not marked, and naming a marked tile a few pixels away is a repeat. |
 | `js/src/a-selection-is-clicked-nearest-first.test.ts` | A selection's clicks are pressed nearest the pointer first; a vendor whose puzzles can ask for an order keeps the model's order. |
 | `js/src/a-phone-shot-keeps-the-prompt-bar.test.ts` | On a phone's zoomed-out layout, a board widened by its bar or answer box is photographed with it, not as the bare element. |
 | `js/src/a-slide-on-a-verify-board-submits.test.ts` | A slide submits itself, unless the board has already taken a Verify: then that button is the widget's, and it is pressed. |
@@ -414,6 +415,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 |---|---|
 | `python/tests/conftest.py` | Seeds `random` per test from its id, so every run of a test draws the same numbers and a failure reproduces. |
 | `python/tests/test_a_board_that_submits_itself_keeps_its_count.py` | The Python twin: once a click board submits itself at a count, every fallback plan queued for it, a re-ask's included, is held to that count; a fresh board or a new solve forgets it. |
+| `python/tests/test_a_mark_we_left_is_not_pressed_again.py` | The Python twin: marks our clicks left standing are not pressed again until the board answers its server, resets or is replaced. |
 | `python/tests/test_a_checkbox_in_a_closed_root_is_found.py` | Cloudflare's checkbox is found through the browser's frame list when a closed shadow root hides it from selectors; a reCAPTCHA, hCaptcha or Turnstile frame counts as the checkbox only at a size the vendor draws one at. |
 | `python/tests/test_a_pointer_answer_always_carries_points.py` | Every pointer answer is its points: the click, drag, slide, type, hold and moment shapes the heads decode to. |
 | `python/tests/test_a_pointer_model_is_sent_the_bare_board.py` | A generation-4 model is sent the bare board at `/pointer`, with no prompt and no numbered overlay; its answer is performed like generation 3's. |
