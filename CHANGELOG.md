@@ -69,6 +69,12 @@ semantic versioning; v2 is a major, **breaking** release.
   was read as a solve. Its server's own answer is read now.
 - **Only a JPEG or a PNG is taken for a still board.** An animated GIF or WebP
   could be, and would then not have been filmed.
+- **A still board behind a custom selector no longer waits for its film.** Every
+  board its vendor had not described was filmed for four seconds, and the answer
+  waited for the film. The film now runs beside the ask: a board that has not
+  moved when the answer arrives is answered then. One that has moved is filmed
+  to the end and solved as a video if it cycles, or read again if it settled.
+  One that moves later is filmed when the first answer fails.
 - **Prosopo and Yandex are read and sent again.** Prosopo renamed its page
   elements and names its Next button by label only. Yandex's puzzle frame covers
   the whole page, so the picture of it was mostly empty; the card inside it is

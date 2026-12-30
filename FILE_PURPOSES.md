@@ -270,6 +270,7 @@ a behaviour is a regression: the bug it describes actually happened.
 | `js/src/a-new-board-ends-the-film.test.ts` | A board the vendor replaces ends its film, so the recorded answer is never replayed onto the board that followed it. |
 | `js/src/a-finished-recording-still-answers-the-question.test.ts` | A film of a board that never stopped changing is not a still, however late the verdict is asked for. |
 | `js/src/a-replaced-board-has-not-failed-yet.test.ts` | Evidence that arms the second look belongs to the board it was found on; the boards dealt after it are not filmed for it. |
+| `js/src/an-answer-does-not-wait-for-the-film.test.ts` | A board that has not moved is answered when the model answers; one that has is solved as a video, and one that moves later is filmed when the answer fails. |
 | `js/src/an-unusable-answer-is-not-a-dead-page.test.ts` | An answer the widget cannot take buys the recording path a round; a page that takes nothing still gives up. |
 | `js/src/a-round-that-did-nothing-waits-for-nothing.test.ts` | A round that performed nothing starts the next at once; only a widget caught mid-transition is waited out. |
 | `js/src/one-ask-cannot-outlive-the-solve.test.ts` | Every inference ask is bounded by what is left of the solve, and the source test refuses a new call site that is not. |
@@ -512,7 +513,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 | `python/tests/test_the_vendor_says_whether_its_board_moves.py` | hCaptcha's board file type and GeeTest's `captcha_type` decide whether a board is filmed; a type nobody measured keeps the burst, and a board dealt as a video skips its settle. |
 | `python/tests/test_a_still_vendor_is_asked_at_once.py` | A vendor marked `stills_only` is asked without the 4 s burst, DataDome's pass inside its frame is a solve, and a closed widget is not polled for its whole window. |
 | `python/tests/test_a_still_board_is_not_filmed.py` | A board is only recorded when it is actually moving; filming a still picture spent the budget for nothing. |
-| `js/src/a-blank-flash-is-not-a-screen.test.ts` | A cycling board that blanks for a frame is filmed until all its screens were shown. On a real clock. |
+| `js/src/a-blank-flash-is-not-a-screen.test.ts` | A cycling board that blanks for a frame is filmed until all its screens were shown. On a clock of its own. |
 | `python/tests/test_a_blank_flash_is_not_a_screen.py` | The same in Python, on a virtual clock. |
 | `python/tests/test_a_button_named_only_by_its_label_is_pressed.py` | The submit search takes a button whose only name is its `aria-label`, and only when that is the whole label. |
 | `python/tests/test_a_still_burst_stops_at_the_floor.py` | A burst of a board that is not cycling stops at its floor instead of running to the ceiling, and a stalled frame drops its slot rather than bunching. Exact counts, on a virtual clock. |

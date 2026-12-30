@@ -28,6 +28,7 @@ function probing(moved: boolean, classified: string = 'settled'): { solver: any;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ck_burst_'));
     const rested = path.join(dir, 'frame_0007.png');
     return {
+      heldStill: () => !moved,
       screensSeen: () => (moved ? 7 : 1),
       stableFrame: () => rested,
       verdict: async () => moved,

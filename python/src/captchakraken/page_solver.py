@@ -2353,12 +2353,16 @@ class PageSolver:
         return self._verdicts.board_motion(vendor) if self._verdicts is not None and vendor is not None else None
 
     def _burst(self, element: Any, known: AbstractSet[str] = frozenset(),
-               max_ms: Optional[float] = None) -> Tuple[List[Any], List[str], bool, float, bool]:
+               max_ms: Optional[float] = None, answered: Callable[[], bool] = lambda: False,
+               ) -> Tuple[List[Any], List[str], bool, float, bool]:
         """Film the widget until a screen comes back (a cycle) or nothing new appears for a floor window.
 
         `known` is the screens an earlier burst of this solve already holds. One of them coming back proves
         the board was not replaced, and the film in hand already describes it, so there is nothing left to
         film — that exit is the difference between a re-ask costing a frame and costing a whole window.
+
+        `answered` says the ask this film runs beside has its answer: a board that has not moved by then is
+        answered then. One that moves later is filmed when the answer fails.
 
         Returns `(frames, distinct_digests, moved, elapsed_ms, cycle_closed)`. `moved` is a closed cycle OR a board still
         producing new screens past the floor with more than BURST_ANIMATED_SCREENS seen: a continuous animation
@@ -2427,6 +2431,9 @@ class PageSolver:
                             last_screen = d
                         last_digest = d
                 elapsed_ms = (time.monotonic() - t0) * 1000.0
+                if len(order) == 1 and not blanks and answered():
+                    _log(f"[animated] answered after {elapsed_ms / 1000:.1f}s of film; the board has not moved")
+                    return frames, order, False, elapsed_ms, False
                 if cycle_closed and elapsed_ms >= floor_ms:
                     _log(f"[animated] cycle closed after {elapsed_ms / 1000:.1f}s ({len(order)} screens)")
                     break
@@ -2546,14 +2553,25 @@ class PageSolver:
         Only the HTTP request crosses to the worker thread: sync Playwright is thread-affine.
         """
         pool = ThreadPoolExecutor(max_workers=1)
+        photo_is_old: Optional[bool] = None
+
+        def answered() -> bool:
+            # The film starts after the photo the model reads, and may never have seen the screen on it.
+            nonlocal photo_is_old
+            if not fut.done() or fut.exception() is not None:
+                return False
+            if photo_is_old is None:
+                photo_is_old = self._frame_changed_since(element, shot, self.config.stale_frame_diff_threshold)
+            return not photo_is_old
+
         try:
             fut = pool.submit(self._get_solution, shot, puzzle_source, retry_mode, text_mode)
             with self._phase(Phase.BURST):
-                frames, order, moved, burst_ms, _cycled = self._burst(element)
+                frames, order, moved, burst_ms, _cycled = self._burst(element, answered=answered)
             if not moved:
                 with self._phase(Phase.INFERENCE):
                     actions, usage = fut.result()
-                if len(order) > 1:
+                if len(order) > 1 or photo_is_old:
                     # Moved once and settled: re-read the screen it came to rest on.
                     try:
                         self._screenshot(element, shot)
