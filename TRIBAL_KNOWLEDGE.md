@@ -627,6 +627,16 @@ After the click the round waits, on DOM signals, for the challenge frame or the
 checked state — without that wait the next round found the checkbox still up and
 clicked it again.
 
+**Turnstile draws its checkbox frame in a closed shadow root.** Measured 2026-12-30 in Chrome
+and Camoucat: `iframe[src*="challenges.cloudflare.com"]` matched none of them, and
+a widget was found only by its `.cf-turnstile` container, which a full-page
+Cloudflare check does not have. The browser still lists the frame, so when no
+selector finds a widget `detect_captcha` tests each listed vendor frame against the
+same table. The frame's size is tested too (`checkbox_sizes`, `offsetWidth` and
+`offsetHeight`, so a CSS transform does not change it): an invisible reCAPTCHA's
+badge is a visible 256x60 frame. Drawn sizes: Turnstile 300x65, 150x140 and as wide
+as its container x65; reCAPTCHA 304x78 and 164x144; hCaptcha 302x76 and 158x138.
+
 **Our own gesture is not the board moving.** A hovered tile or button repaints,
 and a film that catches the highlight arrive and leave sees "a screen came back"
 and calls a still board a cycle — measured, a still board filmed as animated

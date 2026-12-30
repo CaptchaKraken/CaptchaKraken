@@ -222,6 +222,47 @@ export const hostScopes = async (page: Page, sel: SelectorTable): Promise<Scope[
 };
 const visibleIn = async (scopes: readonly Scope[], selectors: readonly string[]): Promise<Locator[]> =>
   (await Promise.all(scopes.map((scope) => visible(scope, selectors)))).flat();
+/** A frame taken from the browser's own list, in the shape of the locator detection would have found it by. */
+const listedAt = (el: ElementHandle, frame: Frame): Locator => ({
+  locator: (selector) => frame.locator(selector),
+  filter: () => listedAt(el, frame),
+  all: async () => [listedAt(el, frame)],
+  count: async () => 1,
+  elementHandle: async () => el,
+});
+/**
+ * Every visible vendor frame the BROWSER lists, wherever the page put it. Cloudflare draws its checkbox in a closed
+ * shadow root, which no selector reaches into in an ordinary browser. A frame inside a vendor's own frame is part of
+ * that widget, not another one. An adapter that lists no frames finds none. Mirrors page_solver.py _listed_frames.
+ */
+const listedFrames = async (page: Page, sel: SelectorTable): Promise<Locator[]> => {
+  const hosts = sel.vendors.flatMap(([, v]) => v.hosts);
+  const vendors = (f: Frame): boolean => hosts.some((h) => (f.url?.() ?? '').includes(h));
+  const found = await Promise.all((page.frames?.() ?? []).filter(vendors).map(async (frame) => {
+    try {
+      const el = await frame.frameElement?.();
+      if (!el || !(await el.isVisible())) return null;
+      // Each frame around it has to show too: visibility is judged within one document.
+      let inside = frame.parentFrame?.() ?? null;
+      while (inside?.parentFrame?.()) {
+        if (vendors(inside) || !(await (await inside.frameElement?.())?.isVisible())) return null;
+        inside = inside.parentFrame();
+      }
+      return listedAt(el, frame);
+    } catch {
+      return null;
+    }
+  }));
+  return found.filter((at): at is Locator => at !== null);
+};
+const answersTo = async (at: Locator, selector: string): Promise<boolean> =>
+  (await (await handleOf(at))?.evaluate((el, s) => el.matches(s), selector).catch(() => false)) === true;
+/** A frame's own size in CSS px, before any transform. Null for an element that is no frame, or cannot be asked. */
+const frameSize = async (at: Locator): Promise<readonly [number, number] | null> => {
+  const size = await (await handleOf(at))?.evaluate((el) => (el.tagName === 'IFRAME'
+    ? [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight] : null)).catch(() => null);
+  return Array.isArray(size) ? [size[0], size[1]] : null;
+};
 const hasText = async (el: ElementHandle): Promise<boolean> => !!((await el.textContent().catch(() => null)) ?? '').trim();
 
 const SLIDE_TOLERANCE_PX = 2;
@@ -1581,6 +1622,10 @@ export class CaptchaKrakenSolver {
     if (!loaded.length) {
       return `${base} (no vendor captcha code loaded on this page). If the page shows a captcha, it is a custom one the solver does not know: describe it as in 'A captcha the solver does not know' in docs/usage.md. If it shows none, there is nothing to solve, or the captcha only appears after an action such as submitting the form.`;
     }
+    const odd = await this.oddSizedCheckboxes(page);
+    if (odd.length) {
+      return `${base}, BUT the page shows a frame that is not the size of a checkbox (${odd.join(', ')}). It is most likely a badge or a notice; if it is the checkbox, its size belongs in \`checkbox_sizes\` in captchakraken.config.json.`;
+    }
     const framed = await this.unmatchedVendorFrames(page);
     if (framed.length) {
       return `${base}, BUT ${framed.join('/')} is showing a frame that matches nothing in SELECTORS. The vendor's markup has changed — the table needs re-measuring against the vendor's current markup, in both solver ports.`;
@@ -1600,12 +1645,56 @@ export class CaptchaKrakenSolver {
   public async detectCaptcha(page: Page): Promise<Widget | null> {
     const scopes = await hostScopes(page, this.sel);
     const found = await Promise.all(this.sel.widgetProbes.map(async (p) => {
-      const [at] = await visibleIn(scopes, [p.selector]);
+      const at = await this.firstRightSize(await visibleIn(scopes, [p.selector]), p);
       return at && !(await this.alreadyAccepted(scopes, at, p)) ? { ...p, at } : null;
     }));
-    const hit = found.find((h) => h !== null);
+    const hit = found.find((h) => h !== null) ?? await this.listedWidget(page, scopes);
     const el = hit && await handleOf(hit.at);
     return hit && el ? { el, at: hit.at, vendor: hit.vendor, role: hit.role } : null;
+  }
+
+  /** The first widget among the frames the browser lists, in table order: what no selector could reach. */
+  private async listedWidget(page: Page, scopes: readonly Scope[]): Promise<(WidgetProbe & { at: Locator }) | null> {
+    const listed = await listedFrames(page, this.sel);
+    if (!listed.length) return null;
+    for (const p of this.sel.widgetProbes) {
+      for (const at of listed) {
+        if (await answersTo(at, p.selector) && await this.rightSize(at, p) && !(await this.alreadyAccepted(scopes, at, p))) return { ...p, at };
+      }
+    }
+    return null;
+  }
+
+  private async firstRightSize(ats: readonly Locator[], probe: WidgetProbe): Promise<Locator | null> {
+    for (const at of ats) if (await this.rightSize(at, probe)) return at;
+    return null;
+  }
+
+  /**
+   * A checkbox frame is one of the sizes its vendor draws. A URL names whose frame it is, not what it is: an invisible
+   * reCAPTCHA's badge and Cloudflare's own dialogs come from the same host as the checkbox.
+   */
+  private async rightSize(at: Locator, { role, vendor }: WidgetProbe): Promise<boolean> {
+    const sizes = this.sel.selectors[vendor].checkboxSizes;
+    const size = sizes && role === FrameRole.CHECKBOX ? await frameSize(at) : null;
+    if (!sizes || !size) return true;
+    const within = (n: number, low: number | null, high: number | null): boolean => (low === null || low <= n) && (high === null || n <= high);
+    return sizes.some(([w0, w1, h0, h1]) => within(size[0], w0, w1) && within(size[1], h0, h1));
+  }
+
+  /** Frames a checkbox selector names, passed over for their size. */
+  private async oddSizedCheckboxes(page: Page): Promise<string[]> {
+    const probes = this.sel.widgetProbes.filter((p) => p.role === FrameRole.CHECKBOX);
+    const ats = [...await visibleIn(await hostScopes(page, this.sel), probes.map((p) => p.selector)), ...await listedFrames(page, this.sel)];
+    const odd = new Set<string>();
+    for (const at of ats) {
+      const size = await frameSize(at);
+      if (!size) continue;
+      for (const p of probes) {
+        if (await answersTo(at, p.selector) && !(await this.rightSize(at, p))) odd.add(`${p.vendor} ${size[0]}x${size[1]}`);
+      }
+    }
+    return [...odd].sort();
   }
 
   /** A checkbox the vendor has already accepted is not a captcha to solve. */

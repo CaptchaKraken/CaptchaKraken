@@ -184,6 +184,7 @@ answers with a frame number the driver then waits for on screen.
 | File | Purpose |
 |---|---|
 | `js/src/a-band-rolls-as-far-as-the-answer-not-the-handle.test.ts` | A restore slide stops when the strip that rolls has rolled as far as the answer's two points are apart, read off the strips' background offsets: at every slope the live widget dealt, when the upper strip rolls instead of the lower, within one turn of the picture; a probe that rolls no strip goes to the pixel tracker. |
+| `js/src/a-checkbox-in-a-closed-root-is-found.test.ts` | Cloudflare's checkbox is found through the browser's frame list when a closed shadow root hides it from selectors; a reCAPTCHA, hCaptcha or Turnstile frame counts as the checkbox only at a size the vendor draws one at. |
 | `js/src/a-script-sent-as-text-runs-in-a-real-browser.test.ts` | The scripts the client sends to a page as text give an answer in a real browser. |
 | `js/src/a-slide-presses-the-handle-the-page-names.test.ts` | A slide whose answered handle sits on its target, while its source sits on the handle the page names, is pressed on that handle (DataDome); a board drawn in a frame inside the widget's frame becomes the scope its Verify and Next are read from (Proton), never the host page or a sibling. |
 | `js/src/a-slider-is-shown-with-its-handle.test.ts` | A widget whose slider bar sits outside it (Yidun's panel and bar are siblings) is photographed together with the bar's track; a handle far from the widget leaves the shot alone. |
@@ -412,6 +413,7 @@ happened. There is no `conftest.py`: nothing here needs a fixture that
 |---|---|
 | `python/tests/conftest.py` | Seeds `random` per test from its id, so every run of a test draws the same numbers and a failure reproduces. |
 | `python/tests/test_a_board_that_submits_itself_keeps_its_count.py` | The Python twin: once a click board submits itself at a count, every fallback plan queued for it, a re-ask's included, is held to that count; a fresh board or a new solve forgets it. |
+| `python/tests/test_a_checkbox_in_a_closed_root_is_found.py` | Cloudflare's checkbox is found through the browser's frame list when a closed shadow root hides it from selectors; a reCAPTCHA, hCaptcha or Turnstile frame counts as the checkbox only at a size the vendor draws one at. |
 | `python/tests/test_a_pointer_answer_always_carries_points.py` | Every pointer answer is its points: the click, drag, slide, type, hold and moment shapes the heads decode to. |
 | `python/tests/test_a_pointer_model_is_sent_the_bare_board.py` | A generation-4 model is sent the bare board at `/pointer`, with no prompt and no numbered overlay; its answer is performed like generation 3's. |
 | `python/tests/test_a_grid_is_read_from_the_vendors_tiles.py` | A reCAPTCHA grid's cells come from the challenge frame's tiles, scaled onto the screenshot; fewer than four, or no frame, is no grid. |
