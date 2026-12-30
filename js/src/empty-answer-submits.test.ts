@@ -43,9 +43,9 @@ test('the submit control is resolved outside the loop over the model actions', (
   const lines = src.split('\n');
   const depth = depths(src);
 
-  const loopIdx = lines.findIndex((l) => /for\s*\(\s*const\s+action\s+of\s+actionList/.test(l));
+  const loopIdx = lines.findIndex((l) => /for\s*\(\s*const\s+action\s+of\s+newActions/.test(l));
   assert.notEqual(loopIdx, -1,
-    'no `for (const action of actionList)` in solver.ts — re-point this test at '
+    'no `for (const action of newActions)` in solver.ts — re-point this test at '
     + 'the loop that executes the model plan');
 
   const loopDepth = depth[loopIdx];

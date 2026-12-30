@@ -5,16 +5,7 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ## [Unreleased]
 
-### Fixed
-
-- **A Cloudflare checkbox in a closed shadow root is found.** No selector reaches
-  into one, so a full-page Cloudflare check ended in "drew no widget". The driver
-  now also looks through the browser's own list of frames.
-- **A reCAPTCHA, hCaptcha or Turnstile frame is taken for the checkbox only at a
-  size the vendor draws one at**, so a badge or a notice is not clicked. The sizes
-  are `checkbox_sizes` in `captchakraken.config.json`.
-
-## [5.5.0] - 2026-12-29
+## [5.5.0] - 2026-12-30
 
 ### Added
 
@@ -38,6 +29,16 @@ semantic versioning; v2 is a major, **breaking** release.
 
 ### Fixed
 
+- **A Cloudflare checkbox in a closed shadow root is found.** No selector reaches
+  into one, so a full-page Cloudflare check ended in "drew no widget". The driver
+  now also looks through the browser's own list of frames.
+- **A reCAPTCHA, hCaptcha or Turnstile frame is taken for the checkbox only at a
+  size the vendor draws one at**, so a badge or a notice is not clicked. The sizes
+  are `checkbox_sizes` in `captchakraken.config.json`.
+- **A tile that is already ticked is not clicked again.** On a board without a
+  Verify button, an answer that named too few tiles left them ticked, and the next
+  answer's click on the same tile took the tick off. Only the missing tiles are
+  clicked now.
 - **llama.cpp read text after a picture at the wrong position.** It counted a
   picture as one step; the model was trained with as many as its longer side.
 

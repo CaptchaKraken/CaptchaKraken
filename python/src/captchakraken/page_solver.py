@@ -32,6 +32,8 @@ from .timing import PhaseBudget, timings_enabled
 from .verdicts import RoundVerdict, VerdictLog
 
 DEBUG = os.getenv("CAPTCHA_DEBUG", "0") == "1"
+#: Two clicks this close, as a share of the board's side, are one mark: the model names a tile a few pixels apart.
+SAME_MARK = 0.05
 _SESSION_ENV = "CAPTCHA_KRAKEN_SESSION"
 _VENDOR_ENV = "CAPTCHA_KRAKEN_VENDOR"
 _SITE_ENV = "CAPTCHA_KRAKEN_SITE"
@@ -811,6 +813,9 @@ class PageSolver:
         self._fallback_board: Optional[str] = None
         # The click count this board submitted itself at, once a click plan found no Verify.
         self._submits_at_clicks: Optional[int] = None
+        # Where our clicks still stand on a board that has not submitted, and the board as it was before the first.
+        self._marks: List[Tuple[float, float]] = []
+        self._unmarked_board: Optional[str] = None
         self._exchanges_at_answer = 0
         self._drop_pointer_history()
         self._apply_refusals()
@@ -832,19 +837,22 @@ class PageSolver:
 
     def _note_answer(self, actions: Sequence[Any], retry_mode: Optional[RetryMode]) -> bool:
         """True when this answer already ran and changed nothing: re-ask avoiding it, and arm the probe."""
+        if not self._board_stayed_silent() or self._round_board in (None, self._unmarked_board):
+            self._marks = []
         sig = self._answer_signature(actions, retry_mode)
         # A refresh asks for a different board, so the same refresh twice is two boards, not a refused answer. An
         # answer that could not be signed could not be read either, and is not looked into.
         if sig is not None and any(_as_dict(a).get("action") == ActionKind.REFRESH for a in actions):
             self._no_progress_rounds = 0
             self._last_answer_sig = None
+            self._marks = []
             if self._round_board is not None:
                 self._refreshed_boards.add(self._round_board)
             return False
         # A vendor can deal the same picture again, which clears the plans but not what was pressed on it. A paged
         # puzzle is exempt: coming back to a page after the others is a new question, because the history differs.
         tried = (self._fallback_board is not None and not self._pointer_history and sig in self._tried_answers)
-        if sig is not None and (sig == self._last_answer_sig or tried):
+        if sig is not None and (sig == self._last_answer_sig or tried or self._is_all_marked(actions)):
             self._no_progress_rounds += 1
             _log(f"[no-progress] the model returned the same answer again ({self._no_progress_rounds} in a row)")
             # A board that said nothing to its server has refused nothing, and another plan is one more press.
@@ -860,6 +868,31 @@ class PageSolver:
             self._tried_answers.add(sig)
         self._exchanges_at_answer = self._verdicts.exchanges if self._verdicts else 0
         return False
+
+    def _is_marked(self, point: Tuple[float, float]) -> bool:
+        return any(abs(point[0] - x) <= SAME_MARK and abs(point[1] - y) <= SAME_MARK for x, y in self._marks)
+
+    def _is_all_marked(self, actions: Sequence[Any]) -> bool:
+        plan = [_click_points(_as_dict(a)) for a in actions]
+        return bool(self._marks and plan) and all(points and all(map(self._is_marked, points)) for points in plan)
+
+    def _without_standing_marks(self, actions: Sequence[Any]) -> List[Any]:
+        """The answer without the clicks that already stand on the board: pressing one again takes it off."""
+        kept = []
+        for action in map(_as_dict, actions):
+            points = _click_points(action)
+            if points and all(map(self._is_marked, points)):
+                continue
+            if action.get("target_bounding_boxes") and points:
+                action = {**action, "target_bounding_boxes": [
+                    b for b, at in zip(action["target_bounding_boxes"], points) if not self._is_marked(at)]}
+            kept.append(action)
+        return kept
+
+    def _remember_marks(self, actions: Sequence[Any]) -> None:
+        if not self._marks:
+            self._unmarked_board = self._round_board
+        self._marks += [at for a in actions for at in _click_points(_as_dict(a))]
 
     def _another_move_left(self, retry_mode: Optional[RetryMode]) -> bool:
         """Whether the round after a repeat can differ. At temperature 0 the same question gets the same answer,
@@ -1013,6 +1046,7 @@ class PageSolver:
         self._animated_probe_done = False
         self._refused_rounds = 0
         self._submits_at_clicks = None
+        self._marks = []
         self._acted_on_board = False
         self._slid_on_board = False
         self._submitted_on_board = False
@@ -2957,10 +2991,11 @@ class PageSolver:
                 return False, all_usage
             if not is_animated:
                 self._keep_pointer_screen(shot, puzzle_source, actions)
-            _log(f"executing {len(actions)} action(s)")
+            new_actions = self._without_standing_marks(actions)
+            _log(f"executing {len(new_actions)} action(s)")
             self._begin_answer()
 
-            for raw_action in actions:
+            for raw_action in new_actions:
                 self._check_deadline("action execution")
                 action = _as_dict(raw_action)
                 kind = action.get("action")
@@ -3017,6 +3052,8 @@ class PageSolver:
                 self._last_submit_frame_hash = self._element_frame_hash(element)
             elif answered and puzzle_source != Vendor.FUNCAPTCHA:
                 self._keep_plans_of_this_many_clicks(actions)
+                if not is_animated:
+                    self._remember_marks(new_actions)
         finally:
             _unlink(shot)
             held = self._animated_plan[1] if self._animated_plan else None
@@ -3310,6 +3347,15 @@ def _hostname(page: Any) -> str:
         return (urlparse(page.url).hostname or "").lower()
     except Exception:
         return ""
+
+
+def _click_points(action: Dict[str, Any]) -> List[Tuple[float, float]]:
+    """Where a click action presses, in whichever form it says so; empty for any other action."""
+    if action.get("action") != ActionKind.CLICK:
+        return []
+    boxes = action.get("target_bounding_boxes") or [b for b in (action.get("target_bounding_box"),) if b]
+    at = action.get("target_coordinates")
+    return [_bbox_center(b) for b in boxes] or ([(at[0], at[1])] if at else [])
 
 
 def _bbox_center(bbox: Sequence[float]) -> Tuple[float, float]:

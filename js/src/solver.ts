@@ -42,6 +42,9 @@ const tmp = (prefix: string) => path.join(os.tmpdir(), `${prefix}_${Date.now()}_
 const unlink = (f: string | null | undefined) => { if (f && fs.existsSync(f)) { try { fs.unlinkSync(f); } catch { /* best-effort */ } } };
 const rmdir = (d: string | null | undefined) => { if (d) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best-effort */ } } };
 const sha1 = (f: string) => createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+/** Two clicks this close, as a share of the board's side, are one mark: the model names a tile a few pixels apart. */
+const SAME_MARK = 0.05;
+type Corners = [number, number, number, number];
 const bboxCenter = (b: [number, number, number, number]): [number, number] => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -168,6 +171,12 @@ export function withAnswerBox(el: ElementHandle, box: ElementHandle, maxGrowth =
 const visible = async (scope: Scope, selectors: readonly string[]): Promise<Locator[]> =>
   (await Promise.all(selectors.map((s) => scope.locator(s).filter({ visible: true }).all().catch(() => [])))).flat();
 /** The presses in a plan made only of clicks; null for a plan with any other action in it. */
+/** Where a click action presses, in whichever form it says so; empty for any other action. */
+const clickPoints = (a: any): [number, number][] => {
+  if (a?.action !== ActionKind.CLICK) return [];
+  const boxes: Corners[] = a.target_bounding_boxes?.length ? a.target_bounding_boxes : [a.target_bounding_box].filter(Boolean);
+  return boxes.length ? boxes.map(bboxCenter) : [a.target_coordinates].filter(Boolean).map(([x, y]) => [x, y]);
+};
 const clickCount = (actions: any[]): number | null => actions.length && actions.every((a) => a?.action === ActionKind.CLICK)
   ? actions.reduce((n, a) => n + (a.target_bounding_boxes?.length ?? 1), 0)
   : null;
@@ -487,6 +496,9 @@ export class CaptchaKrakenSolver {
   private fallbackArmed = false;
   /** The click count this board submitted itself at, once a click plan found no Verify; null until then. */
   private submitsAtClicks: number | null = null;
+  /** Where our clicks still stand on a board that has not submitted, and the board as it was before the first. */
+  private marks: [number, number][] = [];
+  private unmarkedBoard: string | null = null;
   private exchangesAtAnswer = 0;
   /** Earlier screens of the same paged puzzle (FunCaptcha), oldest first; the CLI sends them as `--history`. */
   private pointerHistory: string[] = [];
@@ -884,6 +896,7 @@ export class CaptchaKrakenSolver {
           this.fallbackBoardHash = null;
           this.fallbackArmed = false;
           this.submitsAtClicks = null;
+          this.marks = [];
           this.dropPointerHistory();
           // Its own second look, but only once IT fails: what armed it was evidence about the previous board,
           // and left set it filmed every still board after a solve's first miss.
@@ -1294,13 +1307,14 @@ export class CaptchaKrakenSolver {
           }
         } catch { /* a screen we could not keep simply is not history */ }
       }
-      console.log(`Executing ${actionList.length} actions.`);
+      const newActions = this.withoutStandingMarks(actionList);
+      console.log(`Executing ${newActions.length} actions.`);
       // Stop filming before we touch it. Everything from here to the vendor's verdict is our own answer
       // landing, and a frame of the board wearing our clicks is not a screen the board ever showed.
       this.animatedFilm?.pause();
       this.verdicts?.beginAnswer();
 
-      for (const action of actionList) {
+      for (const action of newActions) {
         if (action.action === ActionKind.CLICK) {
           const c = action as ClickAction;
           const bboxes = c.target_bounding_boxes ?? (c.target_bounding_box ? [c.target_bounding_box] : []);
@@ -1371,6 +1385,7 @@ export class CaptchaKrakenSolver {
         this.lastSubmitFrameHash = await this.elementFrameHash(captchaElement);
       } else if (answered && puzzleSource !== Vendor.FUNCAPTCHA) {
         this.keepPlansOfThisManyClicks(actionList);
+        if (!isAnimated) this.rememberMarks(newActions, boardHash);
       }
     } finally {
       await this.releasePendingBurst();
@@ -2642,6 +2657,7 @@ export class CaptchaKrakenSolver {
     this.fallbackBoardHash = null;
     this.fallbackArmed = false;
     this.submitsAtClicks = null;
+    this.marks = [];
     this.dropPointerHistory();
     this.repeatedAnswerSeen = false;
     this.knownAnimated = false;
@@ -2683,19 +2699,21 @@ export class CaptchaKrakenSolver {
 
   /** True when this answer already ran and changed nothing: re-ask, and let the recording path have a go. */
   private noteAnswer(actions: any[], retryMode: RetryMode | null, boardHash: string | null = null): boolean {
+    if (!this.boardStayedSilent() || boardHash === null || boardHash === this.unmarkedBoard) this.marks = [];
     const sig = CaptchaKrakenSolver.answerSignature(actions, retryMode, boardHash);
     // A refresh asks for a different board, so the same refresh twice is two boards, not a refused answer. An
     // answer that could not be signed could not be read either, and is not looked into.
     if (sig !== null && actions.some((a) => a?.action === ActionKind.REFRESH)) {
       this.noProgressRounds = 0;
       this.lastAnswerSig = null;
+      this.marks = [];
       if (boardHash !== null) this.refreshedBoards.add(boardHash);
       return false;
     }
     // A vendor can deal the same picture again, which clears the plans but not what was pressed on it. A paged
     // puzzle is exempt: coming back to a page after the others is a new question, because the history differs.
     const tried = sig !== null && boardHash !== null && !this.pointerHistory.length && this.triedAnswers.has(sig);
-    if (sig !== null && (sig === this.lastAnswerSig || tried)) {
+    if (sig !== null && (sig === this.lastAnswerSig || tried || this.isAllMarked(actions))) {
       this.noProgressRounds++;
       console.log(`[no-progress] the model returned the same answer again (${this.noProgressRounds} in a row) — the previous one already ran and changed nothing`);
       // A re-ask never reaches the wire while the cached animated answer stands in front of it.
@@ -2711,6 +2729,26 @@ export class CaptchaKrakenSolver {
     if (sig !== null) this.triedAnswers.add(sig);
     this.exchangesAtAnswer = this.verdicts?.exchanges ?? 0;
     return false;
+  }
+
+  private isMarked([x, y]: [number, number]): boolean {
+    return this.marks.some(([mx, my]) => Math.abs(x - mx) <= SAME_MARK && Math.abs(y - my) <= SAME_MARK);
+  }
+
+  private isAllMarked(actions: any[]): boolean {
+    return this.marks.length > 0 && actions.length > 0
+      && actions.map(clickPoints).every((points) => points.length > 0 && points.every((at) => this.isMarked(at)));
+  }
+
+  /** The answer without the clicks that already stand on the board: pressing one again takes it off. */
+  private withoutStandingMarks(actions: any[]): any[] {
+    return actions.filter((a) => !this.isAllMarked([a])).map((a) => (clickPoints(a).length && a.target_bounding_boxes?.length
+      ? { ...a, target_bounding_boxes: a.target_bounding_boxes.filter((b: Corners) => !this.isMarked(bboxCenter(b))) } : a));
+  }
+
+  private rememberMarks(actions: any[], boardHash: string): void {
+    if (!this.marks.length) this.unmarkedBoard = boardHash;
+    this.marks.push(...actions.flatMap(clickPoints));
   }
 
   /** Whether the round after a repeat can differ. At temperature 0 the same question gets the same answer, so it
